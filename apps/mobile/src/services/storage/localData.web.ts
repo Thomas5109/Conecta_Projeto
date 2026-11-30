@@ -4,6 +4,8 @@ import type {
     MedicaoLocal,
     UsuarioLocal,
 } from '../../types/localData.types';
+import type { PerfilReferenciaGlicose } from '../../types/glicose.types';
+import { isPerfilReferenciaGlicose } from '../../utils/glicoseReference';
 import { normalizarHorario } from '../../utils/dateTime';
 
 export const CHAVES_DADOS_LOCAIS = {
@@ -11,6 +13,7 @@ export const CHAVES_DADOS_LOCAIS = {
     lembretes: '@alertasaude_alarmes',
     contatos: '@alertasaude_contatos',
     usuario: '@alertasaude_usuario',
+    token: '@alertasaude_token',
 } as const;
 
 // Armazenamento efêmero em memória RAM (apagado ao fechar ou atualizar a página)
@@ -18,6 +21,26 @@ let medicoesMemoria: MedicaoLocal[] = [];
 let lembretesMemoria: LembreteLocal[] = [];
 let contatosMemoria: ContatoLocal[] = [];
 let usuarioMemoria: UsuarioLocal | null = null;
+const perfisGlicoseMemoria: Record<string, PerfilReferenciaGlicose> = {};
+
+function chavePerfilGlicose(): string {
+    return String(usuarioMemoria?.idUsuario ?? 'local');
+}
+
+export async function lerPerfilReferenciaGlicose(): Promise<PerfilReferenciaGlicose | null> {
+    const valor = perfisGlicoseMemoria[chavePerfilGlicose()] ?? null;
+    return isPerfilReferenciaGlicose(valor) ? valor : null;
+}
+
+export async function salvarPerfilReferenciaGlicose(
+    perfil: PerfilReferenciaGlicose,
+): Promise<void> {
+    if (!isPerfilReferenciaGlicose(perfil)) {
+        throw new Error('Perfil de referência inválido.');
+    }
+
+    perfisGlicoseMemoria[chavePerfilGlicose()] = perfil;
+}
 
 export async function listarMedicoes(): Promise<MedicaoLocal[]> {
     return [...medicoesMemoria];
@@ -77,4 +100,17 @@ export async function salvarUsuario(usuario: UsuarioLocal): Promise<void> {
 
 export async function removerUsuario(): Promise<void> {
     usuarioMemoria = null;
+}
+
+// Na versão web, o token JWT e o sync com WatermelonDB são ignorados
+export async function lerToken(): Promise<string | null> {
+    return null;
+}
+
+export async function salvarToken(_token: string): Promise<void> {
+    // Ignorado na versão web
+}
+
+export async function removerToken(): Promise<void> {
+    // Ignorado na versão web
 }

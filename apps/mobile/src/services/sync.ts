@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { synchronize } from '@nozbe/watermelondb/sync';
 import database from '../database/database';
@@ -86,6 +86,10 @@ function mapearLocalParaServidor(raw: any) {
 }
 
 export function syncData(): Promise<boolean> {
+  if (Platform.OS === 'web') {
+    return Promise.resolve(false);
+  }
+
   if (syncEmAndamento) {
     return syncEmAndamento;
   }
