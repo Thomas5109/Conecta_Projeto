@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import type { LoginResponse } from '../../types/auth.types';
 import {
     removerToken,
@@ -19,12 +20,20 @@ export async function fazerLogin(
 
     const resposta = await postJson<LoginResponse>('/login', credenciais);
 
-    await Promise.all([
-        salvarToken(resposta.token),
-        salvarUsuario(resposta.usuario),
-    ]);
+    await salvarUsuario(resposta.usuario);
 
-    void syncData().catch((err) => console.log('Sync pendente (login):', err));
+    if (Platform.OS !== 'web' && typeof salvarToken === 'function') {
+        await salvarToken(resposta.token);
+        void syncData().catch((err) => console.log('Sync pendente (login):', err));
+    }
 
     return resposta;
+}
+
+export async function fazerLogout(): Promise<void> {
+    await removerUsuario();
+
+    if (Platform.OS !== 'web' && typeof removerToken === 'function') {
+        await removerToken();
+    }
 }
