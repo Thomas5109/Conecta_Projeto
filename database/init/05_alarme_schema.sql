@@ -1,4 +1,4 @@
-CREATE TYPE canal_comunicacao_enum AS ENUM ('WHATSAPP', 'SMS', 'PUSH', 'LIGACAO');
+CREATE TYPE canal_comunicacao_enum AS ENUM ('WHATSAPP', 'SMS', 'EMAIL', 'LIGACAO');
 CREATE TYPE status_envio_enum AS ENUM ('PENDENTE', 'PROCESSANDO', 'ENVIADO', 'FALHA', 'ENTREGUE');
 
 -- ============================================================================

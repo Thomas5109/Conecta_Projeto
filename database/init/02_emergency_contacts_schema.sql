@@ -1,6 +1,7 @@
 -- Criação dos ENUMs para padronização dos relacionamentos e status (3NF)
 CREATE TYPE parentesco_enum AS ENUM ('CONJUGE', 'FILHO_A', 'IRMAO_A', 'PAI_MAE', 'AMIGO_A', 'CUIDADOR_A', 'OUTRO');
 CREATE TYPE status_contato_enum AS ENUM ('ATIVO', 'INATIVO', 'BLOQUEADO');
+CREATE TYPE canal_comunicacao_enum AS ENUM ('WHATSAPP', 'SMS', 'EMAIL', 'LIGACAO');
 
 -- ============================================================================
 -- TABELA DE CONTATO DE EMERGÊNCIA (Sincronizada via WatermelonDB)
@@ -17,6 +18,7 @@ CREATE TABLE contato_de_emergencia (
     telefone VARCHAR(25) NOT NULL,
     parentesco parentesco_enum NOT NULL,
     status status_contato_enum NOT NULL DEFAULT 'ATIVO',
+    canal_preferencial canal_comunicacao_enum NOT NULL DEFAULT 'WHATSAPP',
     
     -- Colunas de Controle de Sincronização (WatermelonDB)
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
