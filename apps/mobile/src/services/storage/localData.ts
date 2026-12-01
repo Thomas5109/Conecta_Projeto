@@ -13,6 +13,8 @@ import type {
 import type { PerfilReferenciaGlicose } from '../../types/glicose.types';
 import { classificarGlicose, isPerfilReferenciaGlicose } from '../../utils/glicoseReference';
 import { normalizarHorario } from '../../utils/dateTime';
+import { removerToken } from '../storage/tokenStorage';
+import database from '../../database/database';
 
 export const CHAVES_DADOS_LOCAIS = {
     historico: '@alerta_saude_historico',
@@ -132,6 +134,13 @@ export function salvarUsuario(usuario: UsuarioLocal): Promise<void> {
     return gravar(CHAVES_DADOS_LOCAIS.usuario, usuario);
 }
 
-export function removerUsuario(): Promise<void> {
-    return AsyncStorage.removeItem(CHAVES_DADOS_LOCAIS.usuario);
+export async function removerUsuario(): Promise<void> {
+    await removerToken();
+    await AsyncStorage.removeItem(CHAVES_DADOS_LOCAIS.usuario);
+}
+
+export async function limparBancoLocal(): Promise<void> {
+  await database.write(async () => {
+    await database.unsafeResetDatabase();
+  });
 }
