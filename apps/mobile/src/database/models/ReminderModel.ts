@@ -1,7 +1,7 @@
 import { Model } from '@nozbe/watermelondb';
 import { text, field, date, readonly } from '@nozbe/watermelondb/decorators';
 
-export default class Alarm extends Model {
+export default class Reminder extends Model {
   static table = 'alarms';
 
   @text('cliente_id') clienteId: string;
