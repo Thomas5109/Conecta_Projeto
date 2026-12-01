@@ -1,7 +1,7 @@
 import { Database } from '@nozbe/watermelondb';
 import SQLiteAdapter from '@nozbe/watermelondb/adapters/sqlite';
 import { mySchema } from './schema';
-import { Measurement, Reminder, EmergencyContact } from './models';
+import { Measurement, Reminder, EmergencyContact, Alert, AlertDispatch } from './models';
 
 const adapter = new SQLiteAdapter({
   schema: mySchema,
@@ -17,6 +17,8 @@ const database = new Database({
     Measurement, 
     Reminder,
     EmergencyContact,
+    Alert,
+    AlertDispatch,
   ],
 });
 

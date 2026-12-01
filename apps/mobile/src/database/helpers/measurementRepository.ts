@@ -10,6 +10,8 @@ import type {
 } from '../../types/glicose.types';
 import { formatarDataHoraCurta } from '../../utils/dateTime';
 import { syncData } from '../../services/sync';
+import { lerUsuario } from '../../services/storage/localData';
+import { prepararRegistrosAlertaCritico } from './alertRepository';
 
 const collection = database.get<Measurement>('measurements');
 
@@ -131,16 +133,32 @@ export async function salvarMedicaoGlicose(
         classificacao,
     });
 
-    return database.write(async () => {
-        return collection.create((registro) => {
-            registro.clienteId = idCliente;
-            registro.tipoMedicaoId = 'glicose';
-            registro.dataHora = agora;
-            registro.fhirPayload = JSON.stringify(fhir);
-            registro.isCritico = isCritico;
-            registro.statusSincronizacao = 'PENDENTE';
-        });
+    const usuario = isCritico ? await lerUsuario().catch(() => null) : null;
+
+    const medicaoPreparada = collection.prepareCreate((registro) => {
+        registro.clienteId = idCliente;
+        registro.tipoMedicaoId = 'glicose';
+        registro.dataHora = agora;
+        registro.fhirPayload = JSON.stringify(fhir);
+        registro.isCritico = isCritico;
+        registro.statusSincronizacao = 'PENDENTE';
     });
+
+    const registrosAlerta = isCritico
+        ? await prepararRegistrosAlertaCritico({
+              eventoMedicaoId: medicaoPreparada.id,
+              clienteId: idCliente,
+              nomePaciente: (usuario as { nome?: string } | null)?.nome,
+              dataHora: agora,
+              medicao: { tipo: 'GLICOSE', valorMgDl },
+          })
+        : [];
+
+    await database.write(async () => {
+        await database.batch(medicaoPreparada, ...registrosAlerta);
+    });
+
+    return medicaoPreparada;
 }
 
 export async function salvarMedicaoPressao(
@@ -157,16 +175,32 @@ export async function salvarMedicaoPressao(
         dataHora: agora,
     });
 
-    return database.write(async () => {
-        return collection.create((registro) => {
-            registro.clienteId = idCliente;
-            registro.tipoMedicaoId = 'pressao';
-            registro.dataHora = agora;
-            registro.fhirPayload = JSON.stringify(fhir);
-            registro.isCritico = isCritico;
-            registro.statusSincronizacao = 'PENDENTE';
-        });
+    const usuario = isCritico ? await lerUsuario().catch(() => null) : null;
+
+    const medicaoPreparada = collection.prepareCreate((registro) => {
+        registro.clienteId = idCliente;
+        registro.tipoMedicaoId = 'pressao';
+        registro.dataHora = agora;
+        registro.fhirPayload = JSON.stringify(fhir);
+        registro.isCritico = isCritico;
+        registro.statusSincronizacao = 'PENDENTE';
     });
+
+    const registrosAlerta = isCritico
+        ? await prepararRegistrosAlertaCritico({
+              eventoMedicaoId: medicaoPreparada.id,
+              clienteId: idCliente,
+              nomePaciente: (usuario as { nome?: string } | null)?.nome,
+              dataHora: agora,
+              medicao: { tipo: 'PRESSAO', sistolica, diastolica },
+          })
+        : [];
+
+    await database.write(async () => {
+        await database.batch(medicaoPreparada, ...registrosAlerta);
+    });
+
+    return medicaoPreparada;
 }
 
 export async function listarTodasMedicoes(): Promise<MedicaoLocal[]> {

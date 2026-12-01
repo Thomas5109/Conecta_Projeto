@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb'
 
 export const mySchema = appSchema({
-    version: 2,
+    version: 3,
     tables: [
         tableSchema({
             name: 'measurements', // Equivalente a evento_medicao
@@ -43,6 +43,33 @@ export const mySchema = appSchema({
                 { name: 'created_at', type: 'number' },
                 { name: 'updated_at', type: 'number' },
             ]
-        })
+        }),
+
+       tableSchema({
+            name: 'alerts',
+            columns: [
+                { name: 'evento_medicao_id', type: 'string', isIndexed: true },
+                { name: 'texto_notificacao', type: 'string' },
+                { name: 'data_hora_geracao', type: 'number' },
+                { name: 'sync_status', type: 'string' },
+                { name: 'created_at', type: 'number' },
+                { name: 'updated_at', type: 'number' },
+            ],
+        }),
+        
+        tableSchema({
+            name: 'alert_dispatches',
+            columns: [
+                { name: 'alerta_id', type: 'string', isIndexed: true },
+                { name: 'contato_emergencia_id', type: 'string', isIndexed: true },
+                { name: 'canal_comunicacao', type: 'string' },
+                { name: 'status_envio', type: 'string' },
+                { name: 'data_hora_envio', type: 'number', isOptional: true },
+                { name: 'data_hora_recebimento', type: 'number', isOptional: true },
+                { name: 'sync_status', type: 'string' },
+                { name: 'created_at', type: 'number' },
+                { name: 'updated_at', type: 'number' },
+            ],
+        }),
     ]
 })
