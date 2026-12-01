@@ -16,6 +16,7 @@ export default function PressaoScreen() {
     const [sistolica, setSistolica] = useState('');
     const [diastolica, setDiastolica] = useState('');
     const [idCliente, setIdCliente] = useState('local');
+    const [nomePaciente, setNomePaciente] = useState<string | undefined>(undefined);
     const [erro, setErro] = useState('');
     const [carregando, setCarregando] = useState(false);
 
@@ -28,8 +29,12 @@ export default function PressaoScreen() {
     useFocusEffect(useCallback(() => {
         let ativo = true;
         void lerUsuario().then((usuario) => {
-            if (ativo && usuario?.idCliente != null) {
+            if (!ativo) return;
+            if (usuario?.idCliente != null) {
                 setIdCliente(String(usuario.idCliente));
+            }
+            if (usuario?.nome) {
+                setNomePaciente(usuario.nome);
             }
         });
         return () => { ativo = false; };
@@ -41,7 +46,7 @@ export default function PressaoScreen() {
 
         try {
             // 1. Aguarda apenas a gravação no WatermelonDB (poucos ms)
-            await salvarMedicaoPressao(sys, dia, idCliente, isCritico);
+            await salvarMedicaoPressao(sys, dia, idCliente, isCritico, nomePaciente);
 
             // 2. Dispara a sincronização em segundo plano sem travar a interface
             void syncData()

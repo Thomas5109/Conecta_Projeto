@@ -10,7 +10,6 @@ import type {
 } from '../../types/glicose.types';
 import { formatarDataHoraCurta } from '../../utils/dateTime';
 import { syncData } from '../../services/sync';
-import { lerUsuario } from '../../services/storage/localData';
 import { prepararRegistrosAlertaCritico } from './alertRepository';
 
 const collection = database.get<Measurement>('measurements');
@@ -122,6 +121,7 @@ export async function salvarMedicaoGlicose(
     perfilReferencia: PerfilReferenciaGlicose,
     classificacao: ResultadoReferenciaGlicose,
     isCritico = false,
+    nomePaciente?: string,
 ): Promise<Measurement> {
     const agora = new Date();
     const fhir = construirFhirGlicose({
@@ -132,8 +132,6 @@ export async function salvarMedicaoGlicose(
         perfilReferencia,
         classificacao,
     });
-
-    const usuario = isCritico ? await lerUsuario().catch(() => null) : null;
 
     const medicaoPreparada = collection.prepareCreate((registro) => {
         registro.clienteId = idCliente;
@@ -148,7 +146,7 @@ export async function salvarMedicaoGlicose(
         ? await prepararRegistrosAlertaCritico({
               eventoMedicaoId: medicaoPreparada.id,
               clienteId: idCliente,
-              nomePaciente: (usuario as { nome?: string } | null)?.nome,
+              nomePaciente,
               dataHora: agora,
               medicao: { tipo: 'GLICOSE', valorMgDl },
           })
@@ -166,6 +164,7 @@ export async function salvarMedicaoPressao(
     diastolica: number,
     idCliente: string,
     isCritico = false,
+    nomePaciente?: string,
 ): Promise<Measurement> {
     const agora = new Date();
     const fhir = construirFhirPressao({
@@ -174,8 +173,6 @@ export async function salvarMedicaoPressao(
         idPaciente: idCliente,
         dataHora: agora,
     });
-
-    const usuario = isCritico ? await lerUsuario().catch(() => null) : null;
 
     const medicaoPreparada = collection.prepareCreate((registro) => {
         registro.clienteId = idCliente;
@@ -190,7 +187,7 @@ export async function salvarMedicaoPressao(
         ? await prepararRegistrosAlertaCritico({
               eventoMedicaoId: medicaoPreparada.id,
               clienteId: idCliente,
-              nomePaciente: (usuario as { nome?: string } | null)?.nome,
+              nomePaciente,
               dataHora: agora,
               medicao: { tipo: 'PRESSAO', sistolica, diastolica },
           })
