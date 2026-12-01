@@ -25,7 +25,7 @@ export class EventoMedicaoService {
       if (record.deleted_at) {
         // Se tem deleted_at, o app deve deletar localmente
         deleted.push(record.id_evento_medicao);
-      } else if (!lastPulledAt && record.created_at > validTimestamp) {
+      } else if (record.created_at > validTimestamp) {
         // Só envia como 'created' na carga inicial; nas próximas, envia como 'updated'
         created.push({ ...record, id: record.id_evento_medicao });
       } else {

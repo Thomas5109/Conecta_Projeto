@@ -110,7 +110,6 @@ export function syncData(): Promise<boolean> {
 
     await synchronize({
       database,
-      sendCreatedAsUpdated: true,
 
       // 1. PULL: Baixa de evento_medicao e entrega como measurements para o WatermelonDB
       pullChanges: async ({ lastPulledAt }) => {
@@ -136,12 +135,32 @@ export function syncData(): Promise<boolean> {
           deleted: [],
         };
 
+        const estaAtivo = (record: any) => 
+          record.deleted_at == null;
+        
+        const extrairId = (record: any) =>
+          String(record.id_evento_medicao ?? record.id);
+
+        const rawCreated = eventoMedicao.created ?? [];
+        const rawUpdated = eventoMedicao.updated ?? [];
+
+        const idsExcluidosNoLote = [...rawCreated, ...rawUpdated]
+          .filter((record: any) => !estaAtivo(record))
+          .map(extrairId);
+
+        const deletedUnicos = Array.from(
+          new Set([
+            ...(eventoMedicao.deleted ?? []).map(String),
+            ...idsExcluidosNoLote,
+          ]),
+        );
+
         return {
           changes: {
             measurements: {
-              created: (eventoMedicao.created ?? []).map(mapearServidorParaLocal),
-              updated: (eventoMedicao.updated ?? []).map(mapearServidorParaLocal),
-              deleted: eventoMedicao.deleted ?? [],
+              created: rawCreated.filter(estaAtivo).map(mapearServidorParaLocal),
+              updated: rawUpdated.filter(estaAtivo).map(mapearServidorParaLocal),
+              deleted: deletedUnicos,
             },
             alarms: {
               created: [],
