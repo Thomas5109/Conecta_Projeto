@@ -48,6 +48,7 @@ export default function GlicoseScreen() {
     const [perfil, setPerfil] = useState<PerfilReferenciaGlicose | null>(null);
     const [perfilCarregado, setPerfilCarregado] = useState(false);
     const [idCliente, setIdCliente] = useState('local');
+    const [nomePaciente, setNomePaciente] = useState<string | undefined>(undefined);
     const [erro, setErro] = useState('');
     const [carregando, setCarregando] = useState(false);
     const [avisoRisco, setAvisoRisco] = useState<EstadoAvisoRisco>({
@@ -64,6 +65,7 @@ export default function GlicoseScreen() {
                 if (!ativo) return;
                 setPerfil(perfilSalvo);
                 if (usuario?.idCliente != null) setIdCliente(String(usuario.idCliente));
+                if (usuario?.nome) setNomePaciente(usuario.nome);
             })
             .catch(() => {
                 if (ativo) setErro('Não foi possível carregar as preferências de glicose.');
@@ -101,6 +103,7 @@ export default function GlicoseScreen() {
                 perfilSelecionado,
                 resultado,
                 risco.isCritico,
+                nomePaciente,
             );
 
             // 2. Dispara a sincronização em segundo plano sem travar a interface
