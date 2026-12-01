@@ -5,13 +5,12 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import MainScreenLayout from '../components/MainScreenLayout';
-import PerfilReferenciaCard from '../components/PerfilReferenciaCard';
+import ContextoRefeicaoSelector from '../components/ContextoRefeicaoSelector';
 import AlertaRiscoModal from '../components/AlertaRiscoModal';
 import { localDataStyles as styles } from '../theme/localDataStyles';
 import { colors } from '../theme/colors';
 import { salvarMedicaoGlicose } from '../database/helpers/measurementRepository';
 import {
-    CONTEXTOS_GLICOSE,
     classificarGlicose,
 } from '../utils/glicoseReference';
 import type {
@@ -45,7 +44,7 @@ function avaliarRiscoGlicose(valor: number): { isCritico: boolean; motivo: strin
 export default function GlicoseScreen() {
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const [valor, setValor] = useState('');
-    const [contexto, setContexto] = useState<ContextoGlicose | null>(null);
+    const [contexto, setContexto] = useState<ContextoGlicose>('JEJUM');
     const [perfil, setPerfil] = useState<PerfilReferenciaGlicose | null>(null);
     const [perfilCarregado, setPerfilCarregado] = useState(false);
     const [idCliente, setIdCliente] = useState('local');
@@ -117,7 +116,7 @@ export default function GlicoseScreen() {
 
             // 3. Limpa o formulário e exibe o feedback imediatamente
             setValor('');
-            setContexto(null);
+            setContexto('JEJUM');
 
             if (risco.isCritico) {
                 setAvisoRisco({
@@ -152,11 +151,6 @@ export default function GlicoseScreen() {
             setErro('Selecione seu perfil de referência.');
             return;
         }
-        if (!contexto) {
-            setErro('Selecione o contexto da medição antes de salvar.');
-            return;
-        }
-
         const classificacao = classificarGlicose(numero, perfil, contexto);
         const risco = avaliarRiscoGlicose(numero);
 
@@ -181,60 +175,28 @@ export default function GlicoseScreen() {
     return (
         <MainScreenLayout>
             <Text style={styles.titulo}>Registrar glicose</Text>
-            <Text style={styles.subtitulo}>A medição ficará salva neste aparelho; a sincronização será indicada no histórico.</Text>
-
-            <PerfilReferenciaCard
-                perfil={perfil}
-                onAlterar={() => navigation.navigate('Configuracoes')}
-            />
+            <Text style={styles.subtitulo}>Quanto deu no aparelho?</Text>
             {!perfil && perfilCarregado && (
-                <Text style={styles.erro}>Defina seu perfil em Configurações antes de registrar a glicose.</Text>
+                <Pressable onPress={() => navigation.navigate('Configuracoes')} accessibilityRole="button">
+                    <Text style={styles.erro}>Defina seu perfil em Configurações para salvar a medição.</Text>
+                </Pressable>
             )}
 
-            <Text style={styles.rotulo}>Valor da glicose (mg/dL)</Text>
-            <TextInput
-                style={styles.entrada}
-                placeholder="Ex.: 105"
-                placeholderTextColor={colors.placeholder}
-                value={valor}
-                onChangeText={setValor}
-                keyboardType="decimal-pad"
-                editable={!carregando}
-                accessibilityLabel="Valor da glicose em miligramas por decilitro"
-            />
-
-            <Text style={[styles.rotulo, { marginTop: 28 }]}>Quando foi feita a medição?</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {CONTEXTOS_GLICOSE.map((opcao) => {
-                    const selecionado = contexto === opcao.valor;
-                    return (
-                        <Pressable
-                            key={opcao.valor}
-                            style={[
-                                styles.chip,
-                                { flexBasis: '47%', flexGrow: 1, minHeight: 52 },
-                                selecionado && styles.chipSelecionado,
-                            ]}
-                            onPress={() => {
-                                setContexto(opcao.valor);
-                                setErro('');
-                            }}
-                            disabled={carregando}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: selecionado }}
-                        >
-                            <Text
-                                style={[
-                                    styles.textoChip,
-                                    selecionado && styles.textoChipSelecionado,
-                                ]}
-                            >
-                                {opcao.rotulo}
-                            </Text>
-                        </Pressable>
-                    );
-                })}
+            <View style={{ position: 'relative', marginBottom: 28 }}>
+                <TextInput
+                    style={[styles.entrada, { minHeight: 112, borderColor: colors.primary, borderWidth: 3, fontSize: 50, fontWeight: '800', paddingRight: 98 }]}
+                    placeholder="105"
+                    placeholderTextColor={colors.placeholder}
+                    value={valor}
+                    onChangeText={(texto) => { setValor(texto); setErro(''); }}
+                    keyboardType="decimal-pad"
+                    editable={!carregando}
+                    accessibilityLabel="Valor da glicose em miligramas por decilitro"
+                />
+                <Text style={{ position: 'absolute', right: 18, top: 40, color: colors.textSecondary, fontSize: 18 }}>mg/dL</Text>
             </View>
+
+            <ContextoRefeicaoSelector valor={contexto} onChange={(proximo) => { setContexto(proximo); setErro(''); }} disabled={carregando} />
 
             {resultadoAtual && (
                 <View style={[styles.cartao, { marginTop: 20 }, resultadoAtual.status === 'ACIMA_DA_META' && styles.cartaoAlertaMeta]}>
@@ -256,9 +218,9 @@ export default function GlicoseScreen() {
 
             {erro !== '' && <Text style={styles.erro} accessibilityRole="alert">{erro}</Text>}
             <Pressable
-                style={[styles.botao, carregando && { opacity: 0.7 }]}
+                style={[styles.botao, { marginTop: 30 }, (carregando || !perfil) && { opacity: 0.7 }]}
                 onPress={processarMedicao}
-                disabled={carregando || !perfilCarregado}
+                disabled={carregando || !perfilCarregado || !perfil}
                 accessibilityRole="button"
             >
                 <Text style={styles.textoBotao}>{carregando ? 'Salvando…' : 'Salvar medição'}</Text>

@@ -10,4 +10,5 @@ export interface UsuarioRow {
     tipo_usuario: string;
     id_cliente: string | null;
     nome: string | null;
+    telefone: string | null;
 }

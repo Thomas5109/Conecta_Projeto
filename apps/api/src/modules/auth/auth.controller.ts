@@ -29,8 +29,10 @@ export async function loginController(
             usuario: {
                 idUsuario: usuario.idUsuario,
                 idCliente: usuario.cliente.idCliente,
-                nome: usuario.cliente.nome,
+                nome: usuario.cliente.nome ?? '',
                 email: usuario.email,
+                telefone: usuario.cliente.telefone ?? '',
+                tipoUsuario: usuario.tipoUsuario,
             },
         });
     } catch (error) {

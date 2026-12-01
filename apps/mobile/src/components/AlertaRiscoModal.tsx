@@ -45,11 +45,14 @@ export default function AlertaRiscoModal({
                         </Text>
                     </View>
 
-                    <Text style={styles.statusSync}>
-                        {sincronizado
-                            ? 'Registro salvo no aparelho e sincronizado com a nuvem.'
-                            : 'Registro salvo neste aparelho (aguardando sincronização).'}
-                    </Text>
+                    <View style={styles.statusMessage}>
+                        <View style={styles.statusIcon}>
+                            <Text style={styles.statusIconText}>{sincronizado ? '✓' : '↓'}</Text>
+                        </View>
+                        <Text style={styles.statusSync}>
+                            {sincronizado ? 'Registro sincronizado com a nuvem.' : 'Aguardando sincronização da mensagem.'}
+                        </Text>
+                    </View>
                 </View>
 
                 <View style={styles.rodape}>
@@ -149,11 +152,37 @@ const styles = StyleSheet.create({
         lineHeight: 24,
         textAlign: 'center',
     },
+    statusMessage: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        width: '100%',
+        marginTop: 18,
+        padding: 12,
+        borderRadius: 18,
+        borderWidth: 1,
+        borderColor: '#FFFFFF55',
+        backgroundColor: '#FFFFFF1F',
+    },
+    statusIcon: {
+        width: 34,
+        height: 34,
+        borderRadius: 18,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#FFFFFF',
+    },
+    statusIconText: {
+        color: '#991B1B',
+        fontSize: 20,
+        fontWeight: '900',
+    },
     statusSync: {
-        color: '#FECACA',
-        fontSize: 13,
-        textAlign: 'center',
-        marginTop: 16,
+        flex: 1,
+        color: '#FFFFFF',
+        fontSize: 14,
+        fontWeight: '700',
+        lineHeight: 19,
     },
     rodape: {
         gap: 12,

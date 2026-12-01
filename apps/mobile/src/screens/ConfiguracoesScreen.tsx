@@ -109,15 +109,20 @@ export default function ConfiguracoesScreen() {
             {erro !== '' && <Text style={styles.erro} accessibilityRole="alert">{erro}</Text>}
             {!perfil && !carregando && <Text style={styles.erro}>Selecione um perfil para habilitar a classificação de glicose.</Text>}
 
-            <Text style={styles.tituloSecao}>Minha conta</Text>
+            <Text style={styles.tituloSecao}>Meus dados</Text>
             <View style={styles.cartao}>
                 <Text style={styles.rotulo}>Nome</Text>
                 <Text style={styles.texto}>{usuario?.nome || 'Não informado'}</Text>
                 <Text style={styles.rotulo}>E-mail</Text>
                 <Text style={styles.texto}>{usuario?.email || 'Não informado'}</Text>
-                <Text style={styles.rotulo}>Tipo de conta</Text>
-                <Text style={styles.texto}>{usuario?.tipoUsuario || 'Não informado'}</Text>
+                <Text style={styles.rotulo}>Telefone</Text>
+                <Text style={styles.texto}>{usuario?.telefone || 'Não informado'}</Text>
             </View>
+            <Text style={styles.tituloSecao}>Contatos de emergência</Text>
+            <Text style={styles.texto}>Cadastre pessoas para encontrar e chamar quando precisar.</Text>
+            <Pressable style={styles.botaoSecundario} onPress={() => navigation.navigate('Contatos')} accessibilityRole="button">
+                <Text style={styles.textoBotaoSecundario}>Gerenciar contatos de emergência</Text>
+            </Pressable>
             <Pressable style={[styles.botaoSecundario, { borderColor: '#B42318' }]} onPress={confirmarSaida} accessibilityRole="button">
                 <Text style={styles.textoExcluir}>Sair da conta neste aparelho</Text>
             </Pressable>

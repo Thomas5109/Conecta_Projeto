@@ -7,7 +7,6 @@ export type RootStackParamList = {
     Historico: undefined;
     Alarme: undefined;
     Contatos: undefined;
-    Dicas: undefined;
     Perfil: undefined;
     Configuracoes: undefined;
 };

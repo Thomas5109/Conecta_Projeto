@@ -2,10 +2,10 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../types/navigation.types';
-import { Pressable, Text, TextInput, Alert } from 'react-native';
+import { Pressable, Text, Alert } from 'react-native';
 import MainScreenLayout from '../components/MainScreenLayout';
+import PressureReadingFields from '../components/PressureReadingFields';
 import { localDataStyles as styles } from '../theme/localDataStyles';
-import { colors } from '../theme/colors';
 import { lerUsuario } from '../services/storage/localData';
 import { syncData } from '../services/sync';
 import { salvarMedicaoPressao } from '../database/helpers/measurementRepository';
@@ -112,30 +112,17 @@ export default function PressaoScreen() {
 
     return (
         <MainScreenLayout>
-            <Text style={styles.titulo}>Registrar pressão arterial</Text>
-            <Text style={styles.subtitulo}>A medição ficará salva neste aparelho; a sincronização será indicada no histórico.</Text>
+            <Text style={styles.titulo}>Registrar pressão</Text>
+            <Text style={styles.subtitulo}>Quanto deu no aparelho?</Text>
 
-            <Text style={styles.rotulo}>Pressão sistólica (máxima)</Text>
-            <TextInput
-                style={styles.entrada}
-                placeholder="Ex.: 120"
-                placeholderTextColor={colors.placeholder}
-                value={sistolica}
-                onChangeText={setSistolica}
-                keyboardType="numeric"
+            <PressureReadingFields
+                systolic={sistolica}
+                diastolic={diastolica}
+                onSystolicChange={(valor) => { setSistolica(valor); setErro(''); }}
+                onDiastolicChange={(valor) => { setDiastolica(valor); setErro(''); }}
                 editable={!carregando}
             />
-
-            <Text style={styles.rotulo}>Pressão diastólica (mínima)</Text>
-            <TextInput
-                style={styles.entrada}
-                placeholder="Ex.: 80"
-                placeholderTextColor={colors.placeholder}
-                value={diastolica}
-                onChangeText={setDiastolica}
-                keyboardType="numeric"
-                editable={!carregando}
-            />
+            <Text style={styles.texto}>Exemplo: 12 por 8.</Text>
 
             {erro !== '' && <Text style={styles.erro} accessibilityRole="alert">{erro}</Text>}
             <Pressable

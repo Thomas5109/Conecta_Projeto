@@ -4,7 +4,6 @@ import AlarmeScreen from '../screens/AlarmeScreen';
 import CadastroScreen from '../screens/CadastroScreen';
 import ContatosScreen from '../screens/ContatosScreen';
 import ConfiguracoesScreen from '../screens/ConfiguracoesScreen';
-import DicasScreen from '../screens/DicasScreen';
 import GlicoseScreen from '../screens/GlicoseScreen';
 import HistoricoScreen from '../screens/HistoricoScreen';
 import HomeScreen from '../screens/HomeScreen';
@@ -16,7 +15,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default function AppNavigator() {
     return (
-        <Stack.Navigator initialRouteName="Login" screenOptions={{ headerShown: false }}>
+        <Stack.Navigator initialRouteName="Inicio" screenOptions={{ headerShown: false }}>
             <Stack.Screen name="Login" component={LoginScreen} />
             <Stack.Screen name="Cadastro" component={CadastroScreen} options={{ headerShown: true, title: 'Criar conta' }} />
             <Stack.Screen name="Inicio" component={HomeScreen} />
@@ -25,7 +24,6 @@ export default function AppNavigator() {
             <Stack.Screen name="Historico" component={HistoricoScreen} />
             <Stack.Screen name="Alarme" component={AlarmeScreen} />
             <Stack.Screen name="Contatos" component={ContatosScreen} />
-            <Stack.Screen name="Dicas" component={DicasScreen} />
             <Stack.Screen name="Perfil" component={PerfilScreen} />
             <Stack.Screen name="Configuracoes" component={ConfiguracoesScreen} />
         </Stack.Navigator>

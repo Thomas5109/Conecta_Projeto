@@ -1,23 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import MainScreenLayout from '../components/MainScreenLayout';
-import PerfilReferenciaCard from '../components/PerfilReferenciaCard';
+import ContextoRefeicaoSelector from '../components/ContextoRefeicaoSelector';
+import PressureReadingFields from '../components/PressureReadingFields';
+import SyncStatus from '../components/SyncStatus';
 import AlertaRiscoModal from '../components/AlertaRiscoModal';
-import {
-    atualizarMedicao,
-    excluirMedicao,
-    observarTodasMedicoes,
-} from '../database/helpers/measurementRepository';
+import { atualizarMedicao, excluirMedicao, observarTodasMedicoes } from '../database/helpers/measurementRepository';
 import { lerPerfilReferenciaGlicose } from '../services/storage/localData';
 import { syncData } from '../services/sync';
 import { localDataStyles as styles } from '../theme/localDataStyles';
 import { colors } from '../theme/colors';
 import type { MedicaoLocal } from '../types/localData.types';
 import type { ContextoGlicose, PerfilReferenciaGlicose } from '../types/glicose.types';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../types/navigation.types';
-import { CONTEXTOS_GLICOSE, PERFIS_REFERENCIA_GLICOSE, classificarGlicose } from '../utils/glicoseReference';
+import { classificarGlicose } from '../utils/glicoseReference';
 
 interface RascunhoEdicao {
     valor: string;
@@ -26,15 +22,27 @@ interface RascunhoEdicao {
     perfil: PerfilReferenciaGlicose | null;
 }
 
+interface EstadoAvisoRisco {
+    visivel: boolean;
+    tituloMedicao: string;
+    valorMedicao: string;
+    motivoRisco: string;
+    sincronizado: boolean;
+}
+
+function rotuloContexto(contexto: ContextoGlicose): string {
+    if (contexto === 'JEJUM' || contexto === 'ANTES_REFEICAO') return 'Antes de comer';
+    if (contexto === 'UMA_HORA_APOS_REFEICAO' || contexto === 'DUAS_HORAS_APOS_REFEICAO') return 'Após comer';
+    return contexto === 'ANTES_DORMIR' ? 'Ao deitar' : 'Outro momento';
+}
+
 export default function HistoricoScreen() {
-    const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const [medicoes, setMedicoes] = useState<MedicaoLocal[]>([]);
     const [erro, setErro] = useState('');
     const [edicao, setEdicao] = useState<MedicaoLocal | null>(null);
     const [rascunho, setRascunho] = useState<RascunhoEdicao | null>(null);
     const [salvando, setSalvando] = useState(false);
-
-    const [avisoRisco, setAvisoRisco] = useState({
+    const [avisoRisco, setAvisoRisco] = useState<EstadoAvisoRisco>({
         visivel: false,
         tituloMedicao: '',
         valorMedicao: '',
@@ -47,7 +55,6 @@ export default function HistoricoScreen() {
             setMedicoes(listaAtualizada);
             setErro('');
         });
-
         return () => subscription.unsubscribe();
     }, []);
 
@@ -61,20 +68,18 @@ export default function HistoricoScreen() {
     }, [edicao]));
 
     async function abrirEdicao(medicao: MedicaoLocal) {
-        setEdicao(medicao);
         setErro('');
-        const atual = medicao.tipo === 'Glicose' ? await lerPerfilReferenciaGlicose() : null;
-        const partesValor = medicao.valor.match(/\d+(?:[.,]\d+)?/g) ?? [];
-        setRascunho({
-            valor: partesValor[0] ?? '',
-            pressaoDiastolica: partesValor[1] ?? '',
-            contexto: medicao.contexto ?? 'JEJUM',
-            perfil: atual,
-        });
+        setEdicao(medicao);
+        const perfil = medicao.tipo === 'Glicose' ? await lerPerfilReferenciaGlicose() : null;
+        const valores = medicao.valor.match(/\d+(?:[.,]\d+)?/g) ?? [];
+        const contexto = medicao.contexto === 'UMA_HORA_APOS_REFEICAO' || medicao.contexto === 'DUAS_HORAS_APOS_REFEICAO'
+            ? 'UMA_HORA_APOS_REFEICAO'
+            : 'JEJUM';
+        setRascunho({ valor: valores[0] ?? '', pressaoDiastolica: valores[1] ?? '', contexto, perfil });
     }
 
     async function salvarEdicao() {
-        if (!edicao || !rascunho) return;
+        if (!edicao || !rascunho || salvando) return;
         setErro('');
         setSalvando(true);
 
@@ -113,44 +118,30 @@ export default function HistoricoScreen() {
                 let sistolica = Number(rascunho.valor.replace(',', '.'));
                 let diastolica = Number(rascunho.pressaoDiastolica.replace(',', '.'));
                 if (!Number.isFinite(sistolica) || !Number.isFinite(diastolica) || sistolica <= 0 || diastolica <= 0) {
-                    setErro('Informe os valores sistólico e diastólico, separados por /.');
+                    setErro('Informe os valores sistólico e diastólico.');
                     return;
                 }
-
                 if (sistolica < 30) sistolica *= 10;
                 if (diastolica < 30) diastolica *= 10;
 
                 isCritico = sistolica >= 180 || diastolica >= 120;
                 tituloMedicao = 'Pressão arterial em nível crítico';
                 valorMedicao = `${sistolica}/${diastolica} mmHg`;
-                motivoRisco = 'Crise hipertensiva (pressão muito elevada)';
-
-                await atualizarMedicao(edicao.id, {
-                    tipo: 'Pressão',
-                    sistolica,
-                    diastolica,
-                    isCritico,
-                });
+                motivoRisco = 'Pressão muito elevada';
+                await atualizarMedicao(edicao.id, { tipo: 'Pressão', sistolica, diastolica, isCritico });
             }
 
             let sincronizado = false;
             try {
                 sincronizado = await syncData();
-            } catch (err) {
-                console.log('Sync pendente (edição):', err);
+            } catch (syncError) {
+                console.log('Sync pendente (edição):', syncError);
             }
 
             setEdicao(null);
             setRascunho(null);
-
             if (isCritico) {
-                setAvisoRisco({
-                    visivel: true,
-                    tituloMedicao,
-                    valorMedicao,
-                    motivoRisco,
-                    sincronizado,
-                });
+                setAvisoRisco({ visivel: true, tituloMedicao, valorMedicao, motivoRisco, sincronizado });
             } else {
                 Alert.alert(
                     'Medição atualizada',
@@ -174,73 +165,94 @@ export default function HistoricoScreen() {
                 style: 'destructive',
                 onPress: () => {
                     void excluirMedicao(medicao.id)
-                        .then(() => {
-                            Alert.alert('Medição excluída', 'O registro foi removido deste aparelho.');
-                        })
+                        .then(() => Alert.alert('Medição excluída', 'O registro foi removido deste aparelho.'))
                         .catch(() => setErro('Não foi possível excluir a medição.'));
                 },
             },
         ]);
     }
 
+    function fecharEdicao() {
+        setEdicao(null);
+        setRascunho(null);
+        setErro('');
+    }
+
     return (
         <MainScreenLayout>
-            <Text style={styles.titulo}>Histórico de medições</Text>
-            <Text style={styles.subtitulo}>Registros armazenados neste aparelho.</Text>
+            <Text style={styles.titulo}>Histórico</Text>
+            <Text style={styles.subtitulo}>Suas medições recentes</Text>
             {erro !== '' && !edicao && <Text style={styles.erro} accessibilityRole="alert">{erro}</Text>}
-            {medicoes.length === 0 ? <Text style={styles.textoVazio}>Nenhuma medição registrada ainda.</Text> : medicoes.map((medicao) => {
+
+            {medicoes.length === 0 ? (
+                <Text style={styles.textoVazio}>Nenhuma medição registrada ainda.</Text>
+            ) : medicoes.map((medicao) => {
                 const partesValor = medicao.valor.match(/^(.*?)\s*(mg\/dL|mmHg)$/);
                 const acimaMeta = medicao.classificacao?.status === 'ACIMA_DA_META';
                 return (
                     <View key={medicao.id} style={[styles.cartao, acimaMeta && styles.cartaoAlertaMeta]}>
-                        <Text style={[styles.tituloCartao, acimaMeta && styles.tituloMetaAlta]}>{medicao.tipo === 'Glicose' ? '🩸 Glicose' : '🩺 Pressão arterial'}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                            <Text style={[styles.tituloCartao, { fontSize: 18 }, acimaMeta && styles.tituloMetaAlta]}>
+                                {medicao.tipo === 'Glicose' ? 'Glicose' : 'Pressão arterial'}
+                            </Text>
+                            <Text style={[styles.texto, { marginTop: 0, fontSize: 13 }]}>{medicao.data}</Text>
+                        </View>
                         <Text style={styles.valorMedicao}>
                             {partesValor?.[1] ?? medicao.valor}
                             {partesValor?.[2] && <Text style={styles.unidadeMedicao}> {partesValor[2]}</Text>}
                         </Text>
-                        {acimaMeta && (
-                            <View style={styles.badgeRisco} accessibilityLabel="Alerta: risco, medição acima da meta">
-                                <Text style={styles.textoBadgeRisco}>⚠️ RISCO</Text>
-                            </View>
-                        )}
-                        {medicao.contexto && <Text style={styles.texto}>Contexto: {CONTEXTOS_GLICOSE.find((c) => c.valor === medicao.contexto)?.rotulo ?? medicao.contexto}</Text>}
-                        {medicao.perfilReferencia && <Text style={styles.texto}>Perfil: {PERFIS_REFERENCIA_GLICOSE.find((item) => item.valor === medicao.perfilReferencia)?.rotulo ?? medicao.perfilReferencia}</Text>}
-                        {medicao.classificacao && <Text style={[styles.texto, acimaMeta && styles.tituloMetaAlta]}>{medicao.classificacao.rotulo} · {medicao.classificacao.faixa}</Text>}
-                        <Text style={styles.texto}>{medicao.data}</Text>
-                        <Text style={[styles.texto, { color: medicao.statusSincronizacao === 'ENVIADO' ? '#287A45' : colors.textSecondary }]}>
-                            {medicao.statusSincronizacao === 'ENVIADO' ? '✓ Sincronizado' : '● Aguardando sincronização'}
-                        </Text>
-                        <View style={styles.linha}>
-                            <Pressable style={[styles.botaoSecundario, { flex: 1 }]} onPress={() => void abrirEdicao(medicao)} accessibilityRole="button"><Text style={styles.textoBotaoSecundario}>Editar</Text></Pressable>
-                            <Pressable style={[styles.botaoSecundario, { flex: 1, borderColor: colors.error }]} onPress={() => confirmarExclusao(medicao)} accessibilityRole="button"><Text style={styles.textoExcluir}>Excluir</Text></Pressable>
+                        {acimaMeta && <View style={styles.badgeRisco}><Text style={styles.textoBadgeRisco}>Alerta de risco</Text></View>}
+                        {medicao.classificacao && <Text style={[styles.texto, acimaMeta && styles.tituloMetaAlta]}>{medicao.classificacao.rotulo}</Text>}
+                        {medicao.contexto && <Text style={styles.texto}>{rotuloContexto(medicao.contexto)}</Text>}
+                        <SyncStatus pendente={medicao.statusSincronizacao !== 'ENVIADO'} />
+                        <View style={[styles.linha, { marginTop: 12 }]}>
+                            <Pressable style={[styles.botaoSecundario, { flex: 1 }]} onPress={() => void abrirEdicao(medicao)} accessibilityRole="button">
+                                <Text style={styles.textoBotaoSecundario}>Editar</Text>
+                            </Pressable>
+                            <Pressable style={[styles.botaoSecundario, { flex: 1, borderColor: colors.error }]} onPress={() => confirmarExclusao(medicao)} accessibilityRole="button">
+                                <Text style={styles.textoExcluir}>Excluir</Text>
+                            </Pressable>
                         </View>
                     </View>
                 );
             })}
 
-            <Modal visible={edicao !== null} transparent animationType="slide" onRequestClose={() => setEdicao(null)}>
-                <View style={{ flex: 1, justifyContent: 'center', backgroundColor: '#0008', padding: 18 }}>
-                    <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: '92%', backgroundColor: colors.background, borderRadius: 16, padding: 20 }}>
+            <Modal visible={edicao !== null} transparent animationType="slide" onRequestClose={fecharEdicao}>
+                <View style={{ flex: 1, justifyContent: 'center', backgroundColor: '#17203B99', padding: 18 }}>
+                    <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: '92%', backgroundColor: colors.surface, borderRadius: 26, padding: 22 }}>
                         <Text style={styles.titulo}>Editar medição</Text>
                         {edicao && rascunho && <>
-                            <Text style={styles.rotulo}>{edicao.tipo === 'Glicose' ? 'Valor da glicose (mg/dL)' : 'Pressão sistólica (máxima)'}</Text>
-                            <TextInput style={styles.entrada} value={rascunho.valor} onChangeText={(valor) => setRascunho({ ...rascunho, valor })} keyboardType="decimal-pad" accessibilityLabel={edicao.tipo === 'Glicose' ? 'Valor da glicose em miligramas por decilitro' : 'Pressão sistólica máxima'} />
-                            {edicao.tipo === 'Pressão' && <>
-                                <Text style={styles.rotulo}>Pressão diastólica (mínima)</Text>
-                                <TextInput style={styles.entrada} value={rascunho.pressaoDiastolica} onChangeText={(pressaoDiastolica) => setRascunho({ ...rascunho, pressaoDiastolica })} keyboardType="decimal-pad" accessibilityLabel="Pressão diastólica mínima" />
-                            </>}
-                            {edicao.tipo === 'Glicose' && <>
-                                <PerfilReferenciaCard perfil={rascunho.perfil} onAlterar={() => navigation.navigate('Configuracoes')} />
-                                <Text style={styles.rotulo}>Quando foi feita a medição?</Text>
-                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                                    {CONTEXTOS_GLICOSE.map((opcao) => <Pressable key={opcao.valor} style={[styles.chip, { flexBasis: '47%', flexGrow: 1, minHeight: 52 }, rascunho.contexto === opcao.valor && styles.chipSelecionado]} onPress={() => setRascunho({ ...rascunho, contexto: opcao.valor })} accessibilityRole="button" accessibilityState={{ selected: rascunho.contexto === opcao.valor }}><Text style={rascunho.contexto === opcao.valor ? styles.textoChipSelecionado : styles.textoChip}>{opcao.rotulo}</Text></Pressable>)}
-                                </View>
-                            </>}
+                            {edicao.tipo === 'Glicose' && <Text style={styles.rotulo}>Valor da glicose (mg/dL)</Text>}
+                            {edicao.tipo === 'Glicose' && <View style={{ position: 'relative', marginBottom: 20 }}>
+                                <TextInput
+                                    style={[styles.entrada, { minHeight: 112, borderColor: colors.primary, borderWidth: 3, fontSize: 50, fontWeight: '800', paddingRight: 98 }]}
+                                    value={rascunho.valor}
+                                    onChangeText={(valor) => setRascunho({ ...rascunho, valor })}
+                                    keyboardType="decimal-pad"
+                                    accessibilityLabel="Valor da glicose em miligramas por decilitro"
+                                />
+                                <Text style={{ position: 'absolute', right: 18, top: 40, color: colors.textSecondary, fontSize: 18 }}>mg/dL</Text>
+                            </View>}
+                            {edicao.tipo === 'Pressão' && <PressureReadingFields
+                                systolic={rascunho.valor}
+                                diastolic={rascunho.pressaoDiastolica}
+                                onSystolicChange={(valor) => setRascunho({ ...rascunho, valor })}
+                                onDiastolicChange={(pressaoDiastolica) => setRascunho({ ...rascunho, pressaoDiastolica })}
+                                editable={!salvando}
+                            />}
+                            {edicao.tipo === 'Glicose' && <ContextoRefeicaoSelector
+                                valor={rascunho.contexto}
+                                onChange={(contexto) => setRascunho({ ...rascunho, contexto })}
+                                disabled={salvando}
+                            />}
                         </>}
                         {edicao && erro !== '' && <Text style={styles.erro} accessibilityRole="alert">{erro}</Text>}
-                        <Text style={styles.texto}>A data e o horário originais não podem ser alterados.</Text>
-                        <Pressable style={styles.botao} onPress={() => void salvarEdicao()} disabled={salvando} accessibilityRole="button"><Text style={styles.textoBotao}>{salvando ? 'Salvando…' : 'Salvar alterações'}</Text></Pressable>
-                        <Pressable style={styles.botaoSecundario} onPress={() => { setEdicao(null); setErro(''); }} accessibilityRole="button"><Text style={styles.textoBotaoSecundario}>Cancelar</Text></Pressable>
+                        <Pressable style={[styles.botao, { marginTop: 22 }]} onPress={() => void salvarEdicao()} disabled={salvando} accessibilityRole="button">
+                            <Text style={styles.textoBotao}>{salvando ? 'Salvando…' : 'Salvar alterações'}</Text>
+                        </Pressable>
+                        <Pressable style={styles.botaoSecundario} onPress={fecharEdicao} accessibilityRole="button">
+                            <Text style={styles.textoBotaoSecundario}>Cancelar</Text>
+                        </Pressable>
                     </ScrollView>
                 </View>
             </Modal>
@@ -251,8 +263,8 @@ export default function HistoricoScreen() {
                 valorMedicao={avisoRisco.valorMedicao}
                 motivoRisco={avisoRisco.motivoRisco}
                 sincronizado={avisoRisco.sincronizado}
-                onFechar={() => setAvisoRisco((prev) => ({ ...prev, visivel: false }))}
-                onVerHistorico={() => setAvisoRisco((prev) => ({ ...prev, visivel: false }))}
+                onFechar={() => setAvisoRisco((atual) => ({ ...atual, visivel: false }))}
+                onVerHistorico={() => setAvisoRisco((atual) => ({ ...atual, visivel: false }))}
             />
         </MainScreenLayout>
     );

@@ -23,7 +23,7 @@
     {
       "key": "@alertasaude_usuario",
       "screen": "LoginScreen, PerfilScreen",
-      "fields": ["idUsuario", "idCliente", "nome", "email", "tipoUsuario"],
+      "fields": ["idUsuario", "idCliente", "nome", "email", "telefone", "tipoUsuario"],
       "sensitiveFields": ["senha"],
       "notes": "Nunca salvar senha ou hash no armazenamento local. A API ainda não emite token de sessão."
     }

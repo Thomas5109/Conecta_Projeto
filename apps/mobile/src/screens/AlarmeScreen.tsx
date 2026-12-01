@@ -221,12 +221,13 @@ export default function AlarmeScreen() {
                 <Text style={styles.textoVazio}>Nenhum lembrete cadastrado.</Text>
             ) : (
                 lembretes.map((lembrete) => (
-                    <View key={lembrete.id} style={[styles.cartao, styles.linha]}>
+                    <View key={lembrete.id} style={[styles.cartao, styles.linha, { minHeight: 88, borderRadius: 22 }]}>
                         <View style={{ flex: 1 }}>
-                            <Text style={styles.tituloCartao}>
-                                {normalizarHorario(lembrete.horario) ?? lembrete.horario}
-                            </Text>
-                            <Text style={styles.texto}>{lembrete.titulo}</Text>
+                            <Text style={[styles.tituloCartao, { fontSize: 19, fontWeight: '900' }]}>{lembrete.titulo}</Text>
+                            <Text style={[styles.texto, { marginTop: 3 }]}>Horário</Text>
+                        </View>
+                        <View style={{ alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13, paddingVertical: 10, borderRadius: 17, backgroundColor: colors.primarySoft }}>
+                            <Text style={{ color: colors.primary, fontSize: 19, fontWeight: '900' }}>{normalizarHorario(lembrete.horario) ?? lembrete.horario}</Text>
                         </View>
                         <Pressable onPress={() => void remover(lembrete.id)} accessibilityRole="button">
                             <Text style={styles.textoExcluir}>Excluir</Text>

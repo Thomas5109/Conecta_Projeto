@@ -13,7 +13,7 @@ export interface UsuarioAutenticado {
     idUsuario: string;
     email: string;
     tipoUsuario: string;
-    cliente: { idCliente: string; nome: string | null } | null;
+    cliente: { idCliente: string; nome: string | null; telefone: string | null } | null;
 }
 
 type IdentificadorLogin = { email: string } | { cpf: string };
@@ -50,6 +50,6 @@ export async function autenticarUsuario(
         tipoUsuario: usuario.tipo_usuario,
         cliente: usuario.id_cliente === null
             ? null
-            : { idCliente: usuario.id_cliente, nome: usuario.nome },
+            : { idCliente: usuario.id_cliente, nome: usuario.nome, telefone: usuario.telefone },
     };
 }
