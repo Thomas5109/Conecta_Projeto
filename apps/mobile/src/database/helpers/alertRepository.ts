@@ -4,6 +4,7 @@ import Alert from '../models/AlertModel';
 import AlertDispatch from '../models/AlertDispatchModel';
 import EmergencyContact from '../models/EmergencyContactModel';
 import { formatarDataHoraCurta } from '../../utils/dateTime';
+import type { ResultadoReferenciaGlicose } from '../../types/glicose.types';
 
 const alertsCollection = database.get<Alert>('alerts');
 const dispatchesCollection = database.get<AlertDispatch>('alert_dispatches');
@@ -13,6 +14,7 @@ export type DadosMedicaoCritica =
   | {
       tipo: 'GLICOSE';
       valorMgDl: number;
+      classificacao: ResultadoReferenciaGlicose;
     }
   | {
       tipo: 'PRESSAO';
@@ -37,12 +39,12 @@ function montarTextoNotificacao(
   const horario = formatarDataHoraCurta(dataHora);
 
   if (medicao.tipo === 'GLICOSE') {
-    const condicao =
-      medicao.valorMgDl < 70
-        ? `hipoglicemia (${medicao.valorMgDl} mg/dL, muito abaixo do normal)`
-        : `hiperglicemia (${medicao.valorMgDl} mg/dL, muito acima do normal)`;
+    const posicao = medicao.classificacao.status === 'ABAIXO_DA_META'
+      ? 'abaixo da faixa de referência'
+      : 'acima da faixa de referência';
+    const condicao = `${posicao} (${medicao.valorMgDl} mg/dL; faixa ${medicao.classificacao.faixa})`;
 
-    return `ALERTA DE SAÚDE: ${identificacao} registrou ${condicao} em ${horario} e precisa de ajuda.`;
+    return `ALERTA DE SAÚDE: ${identificacao} registrou glicose ${condicao} em ${horario} e precisa de ajuda.`;
   }
 
   return `ALERTA DE SAÚDE: ${identificacao} registrou pressão arterial crítica (${medicao.sistolica}/${medicao.diastolica} mmHg, muito acima do normal) em ${horario} e precisa de ajuda.`;

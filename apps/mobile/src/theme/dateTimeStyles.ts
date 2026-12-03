@@ -12,13 +12,13 @@ export const dateTimeStyles = StyleSheet.create({
         flex: 1,
     },
     botaoSeletor: {
-        width: 58,
-        minHeight: 54,
+        width: 64,
+        minHeight: 62,
         alignItems: 'center',
         justifyContent: 'center',
-        borderWidth: 1,
+        borderWidth: 2,
         borderColor: colors.primary,
-        borderRadius: spacing.md,
+        borderRadius: 18,
         backgroundColor: colors.surface,
     },
     botaoDesativado: {

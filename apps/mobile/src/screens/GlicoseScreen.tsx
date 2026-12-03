@@ -10,9 +10,7 @@ import AlertaRiscoModal from '../components/AlertaRiscoModal';
 import { localDataStyles as styles } from '../theme/localDataStyles';
 import { colors } from '../theme/colors';
 import { salvarMedicaoGlicose } from '../database/helpers/measurementRepository';
-import {
-    classificarGlicose,
-} from '../utils/glicoseReference';
+import { classificarGlicose, PERFIS_REFERENCIA_GLICOSE } from '../utils/glicoseReference';
 import type {
     ContextoGlicose,
     PerfilReferenciaGlicose,
@@ -21,6 +19,7 @@ import type {
 import {
     lerPerfilReferenciaGlicose,
     lerUsuario,
+    salvarPerfilReferenciaGlicose,
 } from '../services/storage/localData';
 import { syncData } from '../services/sync';
 
@@ -31,12 +30,18 @@ interface EstadoAvisoRisco {
     sincronizado: boolean;
 }
 
-function avaliarRiscoGlicose(valor: number): { isCritico: boolean; motivo: string } {
-    if (valor < 70) {
-        return { isCritico: true, motivo: 'Hipoglicemia (glicose muito baixa)' };
+function avaliarRiscoGlicose(classificacao: ResultadoReferenciaGlicose): { isCritico: boolean; motivo: string } {
+    if (classificacao.status === 'ABAIXO_DA_META') {
+        return {
+            isCritico: true,
+            motivo: `Abaixo da faixa de referência (${classificacao.faixa})`,
+        };
     }
-    if (valor >= 250) {
-        return { isCritico: true, motivo: 'Hiperglicemia crítica (glicose muito elevada)' };
+    if (classificacao.status === 'ACIMA_DA_META') {
+        return {
+            isCritico: true,
+            motivo: `Acima da faixa de referência (${classificacao.faixa})`,
+        };
     }
     return { isCritico: false, motivo: '' };
 }
@@ -47,6 +52,7 @@ export default function GlicoseScreen() {
     const [contexto, setContexto] = useState<ContextoGlicose>('JEJUM');
     const [perfil, setPerfil] = useState<PerfilReferenciaGlicose | null>(null);
     const [perfilCarregado, setPerfilCarregado] = useState(false);
+    const [salvandoPerfil, setSalvandoPerfil] = useState<PerfilReferenciaGlicose | null>(null);
     const [idCliente, setIdCliente] = useState('local');
     const [nomePaciente, setNomePaciente] = useState<string | undefined>(undefined);
     const [erro, setErro] = useState('');
@@ -77,6 +83,24 @@ export default function GlicoseScreen() {
             ativo = false;
         };
     }, []));
+
+    async function selecionarPerfil(novoPerfil: PerfilReferenciaGlicose) {
+        if (salvandoPerfil !== null) return;
+        setErro('');
+        setSalvandoPerfil(novoPerfil);
+        try {
+            await salvarPerfilReferenciaGlicose(novoPerfil);
+            const perfilSalvo = await lerPerfilReferenciaGlicose();
+            if (perfilSalvo !== novoPerfil) {
+                throw new Error('A preferência não foi confirmada no armazenamento.');
+            }
+            setPerfil(perfilSalvo);
+        } catch {
+            setErro('Não foi possível salvar o perfil. Tente novamente.');
+        } finally {
+            setSalvandoPerfil(null);
+        }
+    }
 
     const numeroAtual = valor.trim() ? Number(valor.replace(',', '.')) : NaN;
     const resultadoAtual =
@@ -155,24 +179,9 @@ export default function GlicoseScreen() {
             return;
         }
         const classificacao = classificarGlicose(numero, perfil, contexto);
-        const risco = avaliarRiscoGlicose(numero);
+        const risco = avaliarRiscoGlicose(classificacao);
 
-        if (risco.isCritico) {
-            Alert.alert(
-                'Atenção: Valor de Risco',
-                `A medição de ${numero} mg/dL indica ${risco.motivo.toLowerCase()}. Tem certeza que digitou o valor corretamente?`,
-                [
-                    { text: 'Não, vou corrigir', style: 'cancel' },
-                    {
-                        text: 'Sim, salvar',
-                        style: 'destructive',
-                        onPress: () => void registrar(numero, contexto, perfil, classificacao, risco),
-                    },
-                ],
-            );
-        } else {
-            void registrar(numero, contexto, perfil, classificacao, risco);
-        }
+        void registrar(numero, contexto, perfil, classificacao, risco);
     }
 
     return (
@@ -180,9 +189,26 @@ export default function GlicoseScreen() {
             <Text style={styles.titulo}>Registrar glicose</Text>
             <Text style={styles.subtitulo}>Quanto deu no aparelho?</Text>
             {!perfil && perfilCarregado && (
-                <Pressable onPress={() => navigation.navigate('Configuracoes')} accessibilityRole="button">
-                    <Text style={styles.erro}>Defina seu perfil em Configurações para salvar a medição.</Text>
-                </Pressable>
+                <View style={[styles.cartao, { marginBottom: 22 }]}>
+                    <Text style={[styles.tituloSecao, { marginTop: 0 }]}>Escolha seu perfil de referência</Text>
+                    <Text style={[styles.texto, { marginTop: 0 }]}>Selecione o perfil que será usado para comparar suas medições.</Text>
+                    <View style={{ gap: 10, marginTop: 14 }}>
+                        {PERFIS_REFERENCIA_GLICOSE.map((opcao) => (
+                            <Pressable
+                                key={opcao.valor}
+                                style={[styles.botaoSecundario, { marginTop: 0 }, salvandoPerfil !== null && { opacity: 0.7 }]}
+                                onPress={() => void selecionarPerfil(opcao.valor)}
+                                disabled={salvandoPerfil !== null}
+                                accessibilityRole="button"
+                                accessibilityState={{ disabled: salvandoPerfil !== null }}
+                            >
+                                <Text style={styles.textoBotaoSecundario}>
+                                    {salvandoPerfil === opcao.valor ? 'Salvando…' : opcao.rotulo}
+                                </Text>
+                            </Pressable>
+                        ))}
+                    </View>
+                </View>
             )}
 
             <View style={{ position: 'relative', marginBottom: 28 }}>
@@ -203,18 +229,6 @@ export default function GlicoseScreen() {
 
             {resultadoAtual && (
                 <View style={[styles.cartao, { marginTop: 20 }, resultadoAtual.status === 'ACIMA_DA_META' && styles.cartaoAlertaMeta]}>
-                    <Text
-                        style={[
-                            styles.tituloCartao,
-                            resultadoAtual.status === 'DENTRO_DA_META'
-                                ? { color: colors.primary }
-                                : resultadoAtual.status === 'SEM_FAIXA'
-                                  ? { color: colors.textSecondary }
-                                : { color: colors.error },
-                        ]}
-                    >
-                        {resultadoAtual.rotulo}
-                    </Text>
                     <Text style={styles.texto}>Faixa de referência: {resultadoAtual.faixa}</Text>
                 </View>
             )}

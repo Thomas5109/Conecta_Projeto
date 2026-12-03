@@ -195,16 +195,17 @@ export default function HistoricoScreen() {
                             <Text style={[styles.tituloCartao, { fontSize: 18 }, acimaMeta && styles.tituloMetaAlta]}>
                                 {medicao.tipo === 'Glicose' ? 'Glicose' : 'Pressão arterial'}
                             </Text>
-                            <Text style={[styles.texto, { marginTop: 0, fontSize: 13 }]}>{medicao.data}</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                <Text style={[styles.texto, { marginTop: 0, fontSize: 13 }]}>{medicao.data}</Text>
+                                <SyncStatus pendente={medicao.statusSincronizacao !== 'ENVIADO'} />
+                            </View>
                         </View>
                         <Text style={styles.valorMedicao}>
                             {partesValor?.[1] ?? medicao.valor}
                             {partesValor?.[2] && <Text style={styles.unidadeMedicao}> {partesValor[2]}</Text>}
                         </Text>
                         {acimaMeta && <View style={styles.badgeRisco}><Text style={styles.textoBadgeRisco}>Alerta de risco</Text></View>}
-                        {medicao.classificacao && <Text style={[styles.texto, acimaMeta && styles.tituloMetaAlta]}>{medicao.classificacao.rotulo}</Text>}
                         {medicao.contexto && <Text style={styles.texto}>{rotuloContexto(medicao.contexto)}</Text>}
-                        <SyncStatus pendente={medicao.statusSincronizacao !== 'ENVIADO'} />
                         <View style={[styles.linha, { marginTop: 12 }]}>
                             <Pressable style={[styles.botaoSecundario, { flex: 1 }]} onPress={() => void abrirEdicao(medicao)} accessibilityRole="button">
                                 <Text style={styles.textoBotaoSecundario}>Editar</Text>

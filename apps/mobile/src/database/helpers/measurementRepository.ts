@@ -142,19 +142,29 @@ export async function salvarMedicaoGlicose(
         registro.statusSincronizacao = 'PENDENTE';
     });
 
-    const registrosAlerta = isCritico
-        ? await prepararRegistrosAlertaCritico({
-              eventoMedicaoId: medicaoPreparada.id,
-              clienteId: idCliente,
-              nomePaciente,
-              dataHora: agora,
-              medicao: { tipo: 'GLICOSE', valorMgDl },
-          })
-        : [];
-
     await database.write(async () => {
-        await database.batch(medicaoPreparada, ...registrosAlerta);
+        await database.batch(medicaoPreparada);
     });
+
+    if (isCritico) {
+        try {
+            const registrosAlerta = await prepararRegistrosAlertaCritico({
+                eventoMedicaoId: medicaoPreparada.id,
+                clienteId: idCliente,
+                nomePaciente,
+                dataHora: agora,
+                medicao: { tipo: 'GLICOSE', valorMgDl, classificacao },
+            });
+
+            if (registrosAlerta.length > 0) {
+                await database.write(async () => {
+                    await database.batch(...registrosAlerta);
+                });
+            }
+        } catch (error) {
+            console.log('Medição salva; não foi possível preparar o alerta crítico:', error);
+        }
+    }
 
     return medicaoPreparada;
 }

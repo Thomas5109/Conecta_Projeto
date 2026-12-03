@@ -1,4 +1,4 @@
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../types/navigation.types';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -14,6 +14,7 @@ const itens = [
 
 export default function Rodape() {
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+    const route = useRoute();
 
     return (
         <View style={styles.rodape}>
@@ -24,9 +25,12 @@ export default function Rodape() {
                     onPress={() => navigation.navigate(item.tela)}
                     accessibilityRole="button"
                     accessibilityLabel={item.rotulo}
+                    accessibilityState={{ selected: route.name === item.tela }}
                 >
-                    <Text style={styles.icone}>{item.icone}</Text>
-                    <Text style={styles.rotulo}>{item.rotulo}</Text>
+                    <View style={[styles.iconeFundo, route.name === item.tela && styles.iconeFundoAtivo]}>
+                        <Text style={[styles.icone, route.name === item.tela && styles.iconeAtivo]}>{item.icone}</Text>
+                    </View>
+                    <Text style={[styles.rotulo, route.name === item.tela && styles.rotuloAtivo]}>{item.rotulo}</Text>
                 </Pressable>
             ))}
         </View>
@@ -35,7 +39,7 @@ export default function Rodape() {
 
 const styles = StyleSheet.create({
     rodape: {
-        minHeight: 74,
+        minHeight: 88,
         flexDirection: 'row',
         justifyContent: 'space-around',
         alignItems: 'center',
@@ -49,17 +53,36 @@ const styles = StyleSheet.create({
     item: {
         alignItems: 'center',
         justifyContent: 'center',
-        minWidth: 56,
+        flex: 1,
+        minHeight: 64,
+        minWidth: 62,
+    },
+    iconeFundo: {
+        width: 60,
+        height: 38,
+        borderRadius: 14,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    iconeFundoAtivo: {
+        backgroundColor: colors.primary,
     },
     icone: {
-        fontSize: 22,
-        color: colors.primary,
+        fontSize: 23,
+        color: colors.textSecondary,
+    },
+    iconeAtivo: {
+        color: colors.white,
     },
     rotulo: {
-        color: colors.primaryDark,
-        fontSize: 11,
+        color: colors.textSecondary,
+        fontSize: 13,
         fontWeight: '700',
-        marginTop: 2,
+        marginTop: 3,
+    },
+    rotuloAtivo: {
+        color: colors.primary,
+        fontWeight: '900',
     },
 });
 

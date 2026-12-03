@@ -9,7 +9,7 @@ export const PERFIS_REFERENCIA_GLICOSE: {
     rotulo: string;
 }[] = [
     { valor: 'ADULTO_SEM_DIABETES', rotulo: 'Adulto sem diabetes' },
-    { valor: 'ADULTO_COM_DIABETES', rotulo: 'Adulto com diabetes · metas SBD' },
+    { valor: 'ADULTO_COM_DIABETES', rotulo: 'Adulto com diabetes' },
 ];
 
 export const CONTEXTOS_GLICOSE: {

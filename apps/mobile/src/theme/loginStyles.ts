@@ -12,24 +12,33 @@ export const loginStyles = StyleSheet.create({
 
   conteudo: {
     flexGrow: 1,
-    justifyContent: "center",
-    paddingHorizontal: spacing.xxl,
-    paddingVertical: spacing.screenVertical,
+    paddingHorizontal: 20,
+    paddingTop: 0,
+    paddingBottom: spacing.screenVertical,
   },
 
   cabecalho: {
-    marginBottom: spacing.huge,
+    marginHorizontal: -20,
+    marginBottom: 28,
+    paddingHorizontal: 24,
+    paddingTop: 38,
+    paddingBottom: 32,
+    borderBottomLeftRadius: 34,
+    borderBottomRightRadius: 34,
+    backgroundColor: colors.primary,
   },
 
   titulo: {
     ...typography.title,
-    color: colors.primaryDark,
+    color: colors.white,
+    fontWeight: '900',
+    letterSpacing: -0.8,
     marginBottom: spacing.md,
   },
 
   subtitulo: {
     ...typography.subtitle,
-    color: colors.textSecondary,
+    color: colors.white,
   },
 
   formulario: {
@@ -39,15 +48,16 @@ export const loginStyles = StyleSheet.create({
   label: {
     ...typography.label,
     color: colors.text,
+    fontWeight: '900',
     marginBottom: spacing.md - 2,
     marginTop: spacing.lg + 2,
   },
 
   input: {
-    minHeight: 58,
-    borderWidth: 1,
+    minHeight: 64,
+    borderWidth: 2,
     borderColor: colors.border,
-    borderRadius: spacing.md,
+    borderRadius: 20,
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.lg,
     ...typography.input,
@@ -55,9 +65,9 @@ export const loginStyles = StyleSheet.create({
   },
 
   botao: {
-    minHeight: 60,
+    minHeight: 74,
     marginTop: spacing.xxxl,
-    borderRadius: spacing.md,
+    borderRadius: 23,
     backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
@@ -70,6 +80,7 @@ export const loginStyles = StyleSheet.create({
   textoBotao: {
     ...typography.button,
     color: colors.white,
+    fontWeight: '900',
   },
 
   erro: {
@@ -85,10 +96,10 @@ export const loginStyles = StyleSheet.create({
     color: colors.textHelp,
   },
   botaoCadastro: {
-    minHeight: 56,
+    minHeight: 64,
     marginTop: spacing.md,
-    borderRadius: spacing.md,
-    borderWidth: 1,
+    borderRadius: 20,
+    borderWidth: 2,
     borderColor: colors.primary,
     backgroundColor: colors.surface,
     alignItems: "center",
@@ -97,7 +108,7 @@ export const loginStyles = StyleSheet.create({
 
   textoBotaoCadastro: {
     fontSize: 18,
-    fontWeight: "600",
+    fontWeight: "800",
     color: colors.primary,
   },
 });

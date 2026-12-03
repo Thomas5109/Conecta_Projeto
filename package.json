@@ -41,6 +41,7 @@
     "@types/react": "~19.3.0"
   },
   "dependencies": {
+    "@react-native-community/netinfo": "12.0.1",
     "dotenv": "^18.0.9"
   }
 }

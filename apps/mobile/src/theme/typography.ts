@@ -1,28 +1,29 @@
 export const typography = {
     title: {
         fontSize: 34,
-        fontWeight: '700' as const,
+        fontWeight: '900' as const,
+        letterSpacing: -0.8,
     },
 
     subtitle: {
-        fontSize: 19,
-        lineHeight: 28,
+        fontSize: 20,
+        lineHeight: 29,
         fontWeight: '400' as const,
     },
 
     label: {
-        fontSize: 19,
-        fontWeight: '600' as const,
+        fontSize: 20,
+        fontWeight: '800' as const,
     },
 
     input: {
-        fontSize: 18,
+        fontSize: 19,
         fontWeight: '400' as const,
     },
 
     button: {
-        fontSize: 20,
-        fontWeight: '700' as const,
+        fontSize: 22,
+        fontWeight: '900' as const,
     },
 
     error: {

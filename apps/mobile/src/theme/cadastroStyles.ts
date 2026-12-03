@@ -7,8 +7,8 @@ export const cadastroStyles = StyleSheet.create({
     container: {
         flexGrow: 1,
         justifyContent: 'flex-start',
-        paddingHorizontal: spacing.xxl,
-        paddingVertical: spacing.screenVertical,
+        paddingHorizontal: 20,
+        paddingVertical: 24,
         backgroundColor: colors.background,
     },
     cabecalho: {
@@ -16,7 +16,9 @@ export const cadastroStyles = StyleSheet.create({
     },
     titulo: {
         ...typography.title,
-        color: colors.primaryDark,
+        color: colors.text,
+        fontWeight: '900',
+        letterSpacing: -0.8,
         marginBottom: spacing.md,
     },
     subtitulo: {
@@ -26,6 +28,7 @@ export const cadastroStyles = StyleSheet.create({
     label: {
         ...typography.label,
         color: colors.text,
+        fontWeight: '900',
         marginBottom: spacing.sm,
         marginTop: spacing.lg,
     },
@@ -35,10 +38,10 @@ export const cadastroStyles = StyleSheet.create({
         fontWeight: '600',
     },
     input: {
-        minHeight: 58,
-        borderWidth: 1,
+        minHeight: 64,
+        borderWidth: 2,
         borderColor: colors.border,
-        borderRadius: spacing.md,
+        borderRadius: 20,
         backgroundColor: colors.surface,
         paddingHorizontal: spacing.lg,
         ...typography.input,
@@ -76,12 +79,12 @@ export const cadastroStyles = StyleSheet.create({
     },
     opcaoSexo: {
         flex: 1,
-        minHeight: 52,
+        minHeight: 62,
         alignItems: 'center',
         justifyContent: 'center',
-        borderWidth: 1,
+        borderWidth: 2,
         borderColor: colors.border,
-        borderRadius: spacing.md,
+        borderRadius: 20,
         backgroundColor: colors.surface,
         paddingHorizontal: spacing.xs,
     },
@@ -91,8 +94,8 @@ export const cadastroStyles = StyleSheet.create({
     },
     textoOpcaoSexo: {
         color: colors.primary,
-        fontWeight: '600',
-        fontSize: 14,
+        fontWeight: '800',
+        fontSize: 16,
     },
     textoOpcaoSexoSelecionada: {
         color: colors.white,
@@ -103,9 +106,9 @@ export const cadastroStyles = StyleSheet.create({
         color: colors.error,
     },
     botao: {
-        minHeight: 60,
+        minHeight: 74,
         marginTop: spacing.xxxl,
-        borderRadius: spacing.md,
+        borderRadius: 23,
         backgroundColor: colors.primary,
         alignItems: 'center',
         justifyContent: 'center',
@@ -116,5 +119,6 @@ export const cadastroStyles = StyleSheet.create({
     textoBotao: {
         ...typography.button,
         color: colors.white,
+        fontWeight: '900',
     },
 });

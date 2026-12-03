@@ -4,16 +4,17 @@ import type { RootStackParamList } from '../types/navigation.types';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import MainScreenLayout from '../components/MainScreenLayout';
+import AcaoIcone, { type TipoAcaoIcone } from '../components/AcaoIcone';
 import { lerUsuario } from '../services/storage/localData';
 import { observarTodasMedicoes } from '../database/helpers/measurementRepository';
 import { colors } from '../theme/colors';
 import { localDataStyles as styles } from '../theme/localDataStyles';
 import type { MedicaoLocal, UsuarioLocal } from '../types/localData.types';
 
-const atalhos: { tela: 'Glicose' | 'Pressao' | 'Contatos'; icone: string; titulo: string; descricao: string; urgente?: boolean }[] = [
-    { tela: 'Glicose', icone: '💧', titulo: 'Medir glicose', descricao: 'Registrar uma nova medição' },
-    { tela: 'Pressao', icone: '♡', titulo: 'Medir pressão', descricao: 'Registrar uma nova medição' },
-    { tela: 'Contatos', icone: '☎', titulo: 'Pedir ajuda', descricao: 'Ver contatos de emergência', urgente: true },
+const atalhos: { tela: 'Glicose' | 'Pressao' | 'Contatos'; icone: TipoAcaoIcone; titulo: string; descricao: string; urgente?: boolean }[] = [
+    { tela: 'Glicose', icone: 'droplet', titulo: 'Medir glicose', descricao: 'Registrar uma nova medição' },
+    { tela: 'Pressao', icone: 'heart', titulo: 'Medir pressão', descricao: 'Registrar uma nova medição' },
+    { tela: 'Contatos', icone: 'phone', titulo: 'Pedir ajuda', descricao: 'Ver contatos de emergência', urgente: true },
 ];
 
 export default function HomeScreen() {
@@ -58,23 +59,31 @@ export default function HomeScreen() {
                     style={[
                         styles.cartao,
                         {
-                            minHeight: 122,
+                            minHeight: 158,
                             justifyContent: 'center',
-                            backgroundColor: atalho.urgente ? '#C63232' : '#303FC8',
-                            borderColor: atalho.urgente ? '#9E2222' : '#1D2A86',
-                            borderRadius: 27,
+                            paddingHorizontal: 20,
+                            marginBottom: 18,
+                            backgroundColor: atalho.urgente ? colors.error : colors.primary,
+                            borderColor: atalho.urgente ? '#841B14' : colors.primaryDark,
+                            borderRadius: 28,
+                            borderWidth: 0,
+                            shadowColor: atalho.urgente ? '#841B14' : colors.primaryDark,
+                            shadowOpacity: 0.95,
+                            shadowRadius: 0,
+                            shadowOffset: { width: 0, height: 7 },
+                            elevation: 5,
                         },
                     ]}
                     onPress={() => navigation.navigate(atalho.tela)}
                     accessibilityRole="button"
                 >
-                    <View style={styles.linha}>
-                        <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
-                            <Text style={{ color: atalho.urgente ? '#C63232' : '#303FC8', fontSize: 30, fontWeight: '900' }}>{atalho.icone}</Text>
+                    <View style={[styles.linha, { justifyContent: 'flex-start', gap: 18 }]}>
+                        <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+                            <AcaoIcone tipo={atalho.icone} cor={atalho.urgente ? colors.error : colors.primary} tamanho={44} />
                         </View>
                         <View style={{ flex: 1 }}>
-                            <Text style={{ color: '#FFFFFF', fontSize: 25, fontWeight: '900' }}>{atalho.titulo}</Text>
-                            <Text style={{ color: '#FFFFFF', fontSize: 15, marginTop: 4 }}>{descricao}</Text>
+                            <Text style={{ color: '#FFFFFF', fontSize: 26, lineHeight: 30, fontWeight: '900', letterSpacing: -0.4 }}>{atalho.titulo}</Text>
+                            <Text style={{ color: '#FFFFFF', fontSize: 16, lineHeight: 21, marginTop: 6 }}>{descricao}</Text>
                         </View>
                     </View>
                 </Pressable>

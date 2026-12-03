@@ -136,7 +136,7 @@ export default function ConfiguracoesScreen() {
                 <Text style={styles.textoBotaoSecundario}>Gerenciar contatos de emergência</Text>
             </Pressable>
             <Pressable style={[styles.botaoSecundario, { borderColor: '#B42318' }]} onPress={confirmarSaida} accessibilityRole="button">
-                <Text style={styles.textoExcluir}>Sair da conta neste aparelho</Text>
+                <Text style={styles.textoExcluir}>Sair da conta</Text>
             </Pressable>
         </MainScreenLayout>
     );

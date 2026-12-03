@@ -164,7 +164,7 @@ export default function AlarmeScreen() {
                     />
                 </View>
                 <Pressable
-                    style={[styles.botaoSecundario, { width: 52, height: 54, minHeight: 54, marginTop: 0, paddingHorizontal: 0, alignItems: 'center', justifyContent: 'center' }]}
+                    style={[styles.botaoSecundario, { width: 64, height: 64, minHeight: 64, borderRadius: 20, borderWidth: 2.5, marginTop: 0, paddingHorizontal: 0, alignItems: 'center', justifyContent: 'center' }]}
                     onPress={abrirRelogio}
                     accessibilityRole="button"
                     accessibilityLabel="Escolher horário usando o relógio"
