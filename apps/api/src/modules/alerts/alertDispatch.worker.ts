@@ -57,7 +57,7 @@ async function processarCicloAlertas(prisma: PrismaClient): Promise<void> {
 
     for (const item of pendentes) {
       try {
-        await enviarMensagemFlareSend({
+        const idExterno = await enviarMensagemFlareSend({
           telefone: item.telefone,
           mensagem: item.texto_da_notificacao,
         });
@@ -67,6 +67,7 @@ async function processarCicloAlertas(prisma: PrismaClient): Promise<void> {
           data: {
             status_de_envio: 'ENVIADO',
             data_e_hora_do_envio: new Date(),
+            id_mensagem_externa: idExterno,
           },
         });
 
@@ -87,6 +88,8 @@ async function processarCicloAlertas(prisma: PrismaClient): Promise<void> {
         });
       }
     }
+
+
   } catch (erroPolling) {
     console.error('[WorkerAlertas] Erro ao consultar fila de envios:', erroPolling);
   } finally {

@@ -4,6 +4,17 @@ import { synchronize } from '@nozbe/watermelondb/sync';
 import database from '../database/database';
 import { lerToken, removerToken } from './storage/tokenStorage';
 import { fetchComTimeout } from './api/apiTimeout';
+import {
+  criarTabelaVazia,
+  filtrarLotePull,
+  mapearContatoServidorParaLocal,
+  mapearDisparoServidorParaLocal,
+  mapearMedicaoServidorParaLocal,
+  montarPayloadPushBackend,
+  type SyncTableChanges,
+} from './syncMappers';
+
+const SYNC_TIMEOUT_MS = 6_000;
 
 let syncEmAndamento: Promise<boolean> | null = null;
 
@@ -23,68 +34,6 @@ async function tratarErroResposta(
   throw new Error(`Erro no ${etapa} (${response.status}): ${erroTexto}`);
 }
 
-// Converte registro do PostgreSQL (evento_medicao) -> SQLite do WatermelonDB (measurements)
-function mapearServidorParaLocal(record: any) {
-  return {
-    id: record.id_evento_medicao ?? record.id,
-    cliente_id: record.id_cliente,
-    tipo_medicao_id: record.id_tipo_medicao,
-    data_hora: new Date(record.data_hora_do_evento).getTime(),
-    fhir_payload:
-      typeof record.fhir_observation_payload === 'string'
-        ? record.fhir_observation_payload
-        : JSON.stringify(record.fhir_observation_payload),
-    is_critico: Boolean(record.is_critico ?? false),
-    sync_status: 'sincronizado',
-    created_at: new Date(record.created_at).getTime(),
-    updated_at: new Date(record.updated_at).getTime(),
-  };
-}
-
-function normalizarFhirPressao(fhir: any) {
-  if (!fhir || typeof fhir !== 'object') return fhir;
-
-  if (fhir.valueQuantity) {
-    fhir.valueQuantity.unit = 'mm[Hg]';
-    fhir.valueQuantity.code = 'mm[Hg]';
-  }
-
-  if (Array.isArray(fhir.component)) {
-    fhir.component = fhir.component.map((comp: any) =>
-      comp?.valueQuantity
-        ? {
-            ...comp,
-            valueQuantity: {
-              ...comp.valueQuantity,
-              unit: 'mm[Hg]',
-              code: 'mm[Hg]',
-            },
-          }
-        : comp,
-    );
-  }
-
-  return fhir;
-}
-
-// Converte registro cru do WatermelonDB (measurements) -> Payload esperado pela API (evento_medicao)
-function mapearLocalParaServidor(raw: any) {
-  const payload =
-    typeof raw.fhir_payload === 'string'
-      ? JSON.parse(raw.fhir_payload)
-      : JSON.parse(JSON.stringify(raw.fhir_payload));
-
-  const fhirNormalizado =
-    raw.tipo_medicao_id === 'pressao' ? normalizarFhirPressao(payload) : payload;
-
-  return {
-    id_evento_medicao: raw.id,
-    id_tipo_medicao: raw.tipo_medicao_id,
-    data_hora_do_evento: new Date(raw.data_hora).toISOString(),
-    fhir_observation_payload: fhirNormalizado,
-  };
-}
-
 export function syncData(): Promise<boolean> {
   if (Platform.OS === 'web') {
     return Promise.resolve(false);
@@ -96,32 +45,26 @@ export function syncData(): Promise<boolean> {
 
   syncEmAndamento = (async () => {
     const netState = await NetInfo.fetch();
-    const online = Boolean(netState.isConnected && netState.isInternetReachable !== false);
-
-    if (!online) {
-      return false;
-    }
+    const online = Boolean(
+      netState.isConnected && netState.isInternetReachable !== false,
+    );
+    if (!online) return false;
 
     const token = await lerToken();
-
-    if (!token) {
-      return false;
-    }
+    if (!token) return false;
 
     await synchronize({
       database,
 
-      // 1. PULL: Baixa de evento_medicao e entrega como measurements para o WatermelonDB
       pullChanges: async ({ lastPulledAt }) => {
         const urlParams = lastPulledAt ? `?last_pulled_at=${lastPulledAt}` : '';
-
         const response = await fetchComTimeout(`/sync${urlParams}`, {
           method: 'GET',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          timeoutMs: 4000,
+          timeoutMs: SYNC_TIMEOUT_MS,
         });
 
         if (!response.ok) {
@@ -129,66 +72,35 @@ export function syncData(): Promise<boolean> {
         }
 
         const { changes, timestamp } = await response.json();
-        const eventoMedicao = changes?.evento_medicao ?? {
-          created: [],
-          updated: [],
-          deleted: [],
-        };
-
-        const estaAtivo = (record: any) => 
-          record.deleted_at == null;
-        
-        const extrairId = (record: any) =>
-          String(record.id_evento_medicao ?? record.id);
-
-        const rawCreated = eventoMedicao.created ?? [];
-        const rawUpdated = eventoMedicao.updated ?? [];
-
-        const idsExcluidosNoLote = [...rawCreated, ...rawUpdated]
-          .filter((record: any) => !estaAtivo(record))
-          .map(extrairId);
-
-        const deletedUnicos = Array.from(
-          new Set([
-            ...(eventoMedicao.deleted ?? []).map(String),
-            ...idsExcluidosNoLote,
-          ]),
-        );
 
         return {
           changes: {
-            measurements: {
-              created: rawCreated.filter(estaAtivo).map(mapearServidorParaLocal),
-              updated: rawUpdated.filter(estaAtivo).map(mapearServidorParaLocal),
-              deleted: deletedUnicos,
-            },
-            alarms: {
-              created: [],
-              updated: [],
-              deleted: [],
-            },
+            measurements: filtrarLotePull(
+              changes?.evento_medicao,
+              (r) => String(r.id_evento_medicao ?? r.id),
+              mapearMedicaoServidorParaLocal,
+            ),
+            alarms: criarTabelaVazia(),
+            emergency_contacts: filtrarLotePull(
+              changes?.contato_de_emergencia ?? changes?.emergency_contacts,
+              (r) => String(r.id_contato_emergencia ?? r.id),
+              mapearContatoServidorParaLocal,
+            ),
+            alerts: criarTabelaVazia(),
+            alert_dispatches: filtrarLotePull(
+              changes?.envio_alerta ?? changes?.alert_dispatches,
+              (r) => String(r.id_envio ?? r.id),
+              mapearDisparoServidorParaLocal,
+            ),
           },
           timestamp,
         };
       },
 
-      // 2. PUSH: Extrai measurements locais e envia como evento_medicao para o Fastify
       pushChanges: async ({ changes }) => {
-        const measurements = (changes as any)?.measurements ?? {
-          created: [],
-          updated: [],
-          deleted: [],
-        };
-
-        const payloadBackend = {
-          changes: {
-            evento_medicao: {
-              created: (measurements.created ?? []).map(mapearLocalParaServidor),
-              updated: (measurements.updated ?? []).map(mapearLocalParaServidor),
-              deleted: measurements.deleted ?? [],
-            },
-          },
-        };
+        const payloadBackend = montarPayloadPushBackend(
+          changes as Record<string, SyncTableChanges | undefined>,
+        );
 
         const response = await fetchComTimeout('/sync', {
           method: 'POST',
@@ -197,7 +109,7 @@ export function syncData(): Promise<boolean> {
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify(payloadBackend),
-          timeoutMs: 4000,
+          timeoutMs: SYNC_TIMEOUT_MS,
         });
 
         if (!response.ok) {
