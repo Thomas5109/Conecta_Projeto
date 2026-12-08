@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 
 export class AlertWebhookRepository {
-  constructor(private readonly prisma: PrismaClient = new PrismaClient()) {}
+  constructor(private readonly prisma: PrismaClient) {}
 
   async confirmarEntregaPorIdExterno(
     idMensagemExterna: string,

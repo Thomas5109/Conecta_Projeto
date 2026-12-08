@@ -4,29 +4,33 @@ import type {
   ResultadoProcessamentoWebhook,
 } from './alertWebhook.types.js';
 
+const EVENTOS_ATUALIZACAO_MENSAGEM = new Set([
+  'MESSAGES_UPDATE',
+  'MESSAGES.UPDATE',
+]);
+
 const STATUS_CONFIRMACAO_ENTREGA = new Set<string | number>([
   3,
   4,
   'DELIVERY_ACK',
   'DELIVERED',
   'READ',
+  'PLAYED',
 ]);
 
 function isRecord(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === 'object' && valor !== null;
 }
 
-function extrairIdMensagem(payload: Record<string, unknown>): string | null {
-  if (typeof payload.messageId === 'string' && payload.messageId.trim()) {
-    return payload.messageId.trim();
+function extrairIdMensagem(item: Record<string, unknown>): string | null {
+  if (typeof item.keyId === 'string' && item.keyId.trim()) {
+    return item.keyId.trim();
   }
-  if (typeof payload.id === 'string' && payload.id.trim()) {
-    return payload.id.trim();
+  if (typeof item.id === 'string' && item.id.trim()) {
+    return item.id.trim();
   }
 
-  const data = isRecord(payload.data) ? payload.data : null;
-  const key = data && isRecord(data.key) ? data.key : null;
-
+  const key = isRecord(item.key) ? item.key : null;
   if (key && typeof key.id === 'string' && key.id.trim()) {
     return key.id.trim();
   }
@@ -34,17 +38,20 @@ function extrairIdMensagem(payload: Record<string, unknown>): string | null {
   return null;
 }
 
-function extrairStatusEvento(payload: Record<string, unknown>): string | number | null {
-  if (typeof payload.status === 'string' || typeof payload.status === 'number') {
-    return payload.status;
+function isMensagemEnviadaPeloSistema(item: Record<string, unknown>): boolean {
+  const key = isRecord(item.key) ? item.key : null;
+  if (key && typeof key.fromMe === 'boolean') {
+    return key.fromMe;
   }
-  if (typeof payload.ack === 'string' || typeof payload.ack === 'number') {
-    return payload.ack;
+  return true;
+}
+
+function extrairStatusItem(item: Record<string, unknown>): string | number | null {
+  if (typeof item.status === 'string' || typeof item.status === 'number') {
+    return item.status;
   }
 
-  const data = isRecord(payload.data) ? payload.data : null;
-  const update = data && isRecord(data.update) ? data.update : null;
-
+  const update = isRecord(item.update) ? item.update : null;
   if (update && (typeof update.status === 'string' || typeof update.status === 'number')) {
     return update.status;
   }
@@ -52,53 +59,79 @@ function extrairStatusEvento(payload: Record<string, unknown>): string | number 
   return null;
 }
 
-function normalizarEventoWebhook(payloadDesconhecido: unknown): EventoEntregaWhatsApp | null {
-  if (!isRecord(payloadDesconhecido)) return null;
+function normalizarEventosEvolution(payload: unknown): EventoEntregaWhatsApp[] {
+  if (!isRecord(payload)) return [];
 
-  const idMensagemExterna = extrairIdMensagem(payloadDesconhecido);
-  if (!idMensagemExterna) return null;
+  // Ignora eventos que não sejam atualização de status de mensagem (ex.: messages.upsert, connection.update)
+  if (typeof payload.event === 'string') {
+    const eventoNormalizado = payload.event.trim().toUpperCase();
+    if (!EVENTOS_ATUALIZACAO_MENSAGEM.has(eventoNormalizado)) {
+      return [];
+    }
+  }
 
-  const statusBruto = extrairStatusEvento(payloadDesconhecido);
-  const statusNormalizado =
-    typeof statusBruto === 'string' ? statusBruto.toUpperCase() : statusBruto;
+  const dataBruta = payload.data;
+  const itens: Record<string, unknown>[] = Array.isArray(dataBruta)
+    ? dataBruta.filter(isRecord)
+    : isRecord(dataBruta)
+      ? [dataBruta]
+      : [payload];
 
-  const foiEntregue =
-    statusNormalizado !== null && STATUS_CONFIRMACAO_ENTREGA.has(statusNormalizado);
+  const eventos: EventoEntregaWhatsApp[] = [];
 
-  return {
-    idMensagemExterna,
-    foiEntregue,
-  };
+  for (const item of itens) {
+    if (!isMensagemEnviadaPeloSistema(item)) continue;
+
+    const idMensagemExterna = extrairIdMensagem(item);
+    if (!idMensagemExterna) continue;
+
+    const statusBruto = extrairStatusItem(item);
+    const statusNormalizado =
+      typeof statusBruto === 'string' ? statusBruto.trim().toUpperCase() : statusBruto;
+
+    const foiEntregue =
+      statusNormalizado !== null && STATUS_CONFIRMACAO_ENTREGA.has(statusNormalizado);
+
+    eventos.push({ idMensagemExterna, foiEntregue });
+  }
+
+  return eventos;
 }
 
 export class AlertWebhookService {
   constructor(private readonly repository: AlertWebhookRepository) {}
 
-  async processarConfirmacaoFlareSend(
+  async processarConfirmacaoEvolution(
     payload: unknown,
   ): Promise<ResultadoProcessamentoWebhook> {
-    const evento = normalizarEventoWebhook(payload);
+    const eventos = normalizarEventosEvolution(payload);
 
-    if (!evento) {
+    if (eventos.length === 0) {
       return {
         processado: false,
         registrosAtualizados: 0,
-        motivo: 'Payload sem identificador de mensagem válido.',
+        motivo: 'Evento ignorado ou sem identificador de mensagem válido.',
       };
     }
 
-    if (!evento.foiEntregue) {
+    const entregasConfirmadas = eventos.filter((evento) => evento.foiEntregue);
+
+    if (entregasConfirmadas.length === 0) {
       return {
         processado: false,
         registrosAtualizados: 0,
-        motivo: 'Evento intermediário ignorado (aguardando entrega).',
+        motivo: 'Status intermediário (ex.: SERVER_ACK), aguardando entrega.',
       };
     }
 
-    const registrosAtualizados = await this.repository.confirmarEntregaPorIdExterno(
-      evento.idMensagemExterna,
-      new Date(),
+    const agora = new Date();
+    const contagens = await Promise.all(
+      entregasConfirmadas.map((evento) =>
+        this.repository.confirmarEntregaPorIdExterno(evento.idMensagemExterna, agora),
+      ),
     );
+
+    const registrosAtualizados = contagens.reduce((total, atual) => total + atual, 0);
 
     return {
       processado: true,

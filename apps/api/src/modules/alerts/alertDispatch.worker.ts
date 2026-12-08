@@ -1,6 +1,6 @@
 // apps/api/src/modules/alerts/alertDispatch.worker.ts
 import { PrismaClient } from '@prisma/client';
-import { enviarMensagemFlareSend } from '../../infrastructure/http/notifications/flareSendProvider.js';
+import { enviarMensagemEvolution } from '../../infrastructure/http/notifications/evolutionProvider.js';
 
 interface EnvioCapturadoRow {
   id_envio: string;
@@ -57,7 +57,7 @@ async function processarCicloAlertas(prisma: PrismaClient): Promise<void> {
 
     for (const item of pendentes) {
       try {
-        const idExterno = await enviarMensagemFlareSend({
+        const idExterno = await enviarMensagemEvolution({
           telefone: item.telefone,
           mensagem: item.texto_da_notificacao,
         });
