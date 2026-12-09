@@ -11,7 +11,7 @@ export async function alertWebhookRoutes(fastify: FastifyInstance) {
   const controller = new AlertWebhookController(service);
 
   // Rota pública (sem verifyJwt) para receber callbacks do servidor da FlareSend
-  fastify.post('/webhooks/flaresend', (req, rep) =>
+  fastify.post('/webhooks/whatsapp', (req, rep) =>
     controller.receberEventoWhatsApp(req, rep),
   );
 }
