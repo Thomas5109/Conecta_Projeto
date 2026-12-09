@@ -11,10 +11,12 @@ import {
   mapearDisparoServidorParaLocal,
   mapearMedicaoServidorParaLocal,
   montarPayloadPushBackend,
+  possuiAlteracoesParaPush,
   type SyncTableChanges,
 } from './syncMappers';
 
-const SYNC_TIMEOUT_MS = 6_000;
+const PULL_TIMEOUT_MS = 8_000;
+const PUSH_TIMEOUT_MS = 15_000;
 
 let syncEmAndamento: Promise<boolean> | null = null;
 
@@ -55,6 +57,9 @@ export function syncData(): Promise<boolean> {
 
     await synchronize({
       database,
+      // Evita o Diagnostic error caso o servidor devolva em `created`
+      // um registro que o próprio dispositivo acabou de enviar no push.
+      sendCreatedAsUpdated: true,
 
       pullChanges: async ({ lastPulledAt }) => {
         const urlParams = lastPulledAt ? `?last_pulled_at=${lastPulledAt}` : '';
@@ -64,7 +69,7 @@ export function syncData(): Promise<boolean> {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          timeoutMs: SYNC_TIMEOUT_MS,
+          timeoutMs: PULL_TIMEOUT_MS,
         });
 
         if (!response.ok) {
@@ -97,19 +102,26 @@ export function syncData(): Promise<boolean> {
         };
       },
 
-      pushChanges: async ({ changes }) => {
+      pushChanges: async ({ changes, lastPulledAt }) => {
         const payloadBackend = montarPayloadPushBackend(
           changes as Record<string, SyncTableChanges | undefined>,
+          lastPulledAt,
         );
+
+        // Se não há nenhuma alteração pendente, encerra sem abrir requisição HTTP.
+        if (!possuiAlteracoesParaPush(payloadBackend)) {
+          return;
+        }
 
         const response = await fetchComTimeout('/sync', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
+            'X-Idempotency-Key': payloadBackend.push_id,
           },
           body: JSON.stringify(payloadBackend),
-          timeoutMs: SYNC_TIMEOUT_MS,
+          timeoutMs: PUSH_TIMEOUT_MS,
         });
 
         if (!response.ok) {

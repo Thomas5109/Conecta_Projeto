@@ -4,6 +4,17 @@ export interface SyncTableChanges<T = Record<string, unknown>> {
   readonly deleted: string[];
 }
 
+export interface PushBackendPayload {
+  push_id: string;
+  last_pulled_at: number | null;
+  changes: {
+    evento_medicao: SyncTableChanges<ReturnType<typeof mapearMedicaoLocalParaServidor>>;
+    emergency_contacts: SyncTableChanges<ReturnType<typeof mapearContatoLocalParaServidor>>;
+    alerts: SyncTableChanges<ReturnType<typeof mapearAlertaLocalParaServidor>>;
+    alert_dispatches: SyncTableChanges<ReturnType<typeof mapearDisparoLocalParaServidor>>;
+  };
+}
+
 export function criarTabelaVazia<T = Record<string, unknown>>(): SyncTableChanges<T> {
   return { created: [], updated: [], deleted: [] };
 }
@@ -41,6 +52,26 @@ function normalizarFhirPressao(fhir: Record<string, unknown>): Record<string, un
   }
 
   return fhirAtualizado;
+}
+
+/**
+ * Gera um hash determinístico (FNV-1a) baseado nos IDs e operações do lote.
+ * Se houver timeout e o WatermelonDB retentar o mesmo lote, a chave será idêntica,
+ * permitindo que o backend evite duplicações.
+ */
+function gerarChaveIdempotenciaPush(
+  assinaturas: string[],
+  lastPulledAt: number | null,
+): string {
+  const base = `${lastPulledAt ?? 'initial'}|${assinaturas.sort().join('|')}`;
+  let hash = 0x811c9dc5;
+
+  for (let i = 0; i < base.length; i += 1) {
+    hash ^= base.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+
+  return `push_${(hash >>> 0).toString(16).padStart(8, '0')}_${assinaturas.length}`;
 }
 
 // ============================================================================
@@ -117,9 +148,18 @@ export function filtrarLotePull<T extends Record<string, unknown>>(
     new Set([...(lote.deleted ?? []).map(String), ...idsExcluidosNoLote]),
   );
 
+  // Como `sendCreatedAsUpdated: true` está ativo no synchronize(), o WatermelonDB
+  // exige que `created` venha vazio e que registros novos + atualizados cheguem em `updated`.
+  const registrosAtivosPorId = new Map<string, Record<string, unknown>>();
+  for (const record of [...rawCreated, ...rawUpdated]) {
+    if (!estaAtivo(record)) continue;
+    const id = extrairId(record);
+    registrosAtivosPorId.set(id, mapearRegistro(record));
+  }
+
   return {
-    created: rawCreated.filter(estaAtivo).map(mapearRegistro),
-    updated: rawUpdated.filter(estaAtivo).map(mapearRegistro),
+    created: [],
+    updated: Array.from(registrosAtivosPorId.values()),
     deleted: deletedUnicos,
   };
 }
@@ -129,16 +169,30 @@ export function filtrarLotePull<T extends Record<string, unknown>>(
 // ============================================================================
 
 export function mapearMedicaoLocalParaServidor(raw: Record<string, unknown>) {
-  const payload =
-    typeof raw.fhir_payload === 'string'
-      ? (JSON.parse(raw.fhir_payload) as Record<string, unknown>)
-      : (JSON.parse(JSON.stringify(raw.fhir_payload)) as Record<string, unknown>);
+  const id = String(raw.id ?? '');
+  if (!id) {
+    throw new Error('Registro de medição inválido: ID ausente antes do push.');
+  }
+
+  let payload: Record<string, unknown>;
+  try {
+    payload =
+      typeof raw.fhir_payload === 'string'
+        ? (JSON.parse(raw.fhir_payload) as Record<string, unknown>)
+        : (JSON.parse(JSON.stringify(raw.fhir_payload)) as Record<string, unknown>);
+  } catch {
+    throw new Error(`Payload FHIR corrompido na medição ${id}. Push abortado.`);
+  }
+
+  if (!payload || typeof payload !== 'object') {
+    throw new Error(`Payload FHIR vazio na medição ${id}. Push abortado.`);
+  }
 
   const fhirNormalizado =
     raw.tipo_medicao_id === 'pressao' ? normalizarFhirPressao(payload) : payload;
 
   return {
-    id_evento_medicao: String(raw.id),
+    id_evento_medicao: id,
     id_tipo_medicao: String(raw.tipo_medicao_id),
     data_hora_do_evento: new Date(Number(raw.data_hora)).toISOString(),
     fhir_observation_payload: fhirNormalizado,
@@ -178,34 +232,77 @@ export function mapearDisparoLocalParaServidor(raw: Record<string, unknown>) {
 
 export function montarPayloadPushBackend(
   rawChanges: Record<string, SyncTableChanges | undefined>,
-) {
+  lastPulledAt: number | null = null,
+): PushBackendPayload {
   const measurements = rawChanges.measurements ?? criarTabelaVazia();
   const emergencyContacts = rawChanges.emergency_contacts ?? criarTabelaVazia();
   const alerts = rawChanges.alerts ?? criarTabelaVazia();
   const alertDispatches = rawChanges.alert_dispatches ?? criarTabelaVazia();
 
+  // Mapeia tudo de forma síncrona antes de qualquer chamada de rede:
+  // se qualquer registro falhar na validação, nada é enviado ao servidor.
+  const eventoMedicaoMapeado = {
+    created: measurements.created.map(mapearMedicaoLocalParaServidor),
+    updated: measurements.updated.map(mapearMedicaoLocalParaServidor),
+    deleted: measurements.deleted.map(String),
+  };
+
+  const emergencyContactsMapeado = {
+    created: emergencyContacts.created.map(mapearContatoLocalParaServidor),
+    updated: emergencyContacts.updated.map(mapearContatoLocalParaServidor),
+    deleted: emergencyContacts.deleted.map(String),
+  };
+
+  const alertsMapeado = {
+    created: alerts.created.map(mapearAlertaLocalParaServidor),
+    updated: [],
+    deleted: alerts.deleted.map(String),
+  };
+
+  const alertDispatchesMapeado = {
+    created: alertDispatches.created.map(mapearDisparoLocalParaServidor),
+    updated: [],
+    deleted: alertDispatches.deleted.map(String),
+  };
+
+  const assinaturas: string[] = [
+    ...eventoMedicaoMapeado.created.map((r) => `m:c:${r.id_evento_medicao}`),
+    ...eventoMedicaoMapeado.updated.map((r) => `m:u:${r.id_evento_medicao}`),
+    ...eventoMedicaoMapeado.deleted.map((id) => `m:d:${id}`),
+    ...emergencyContactsMapeado.created.map((r) => `ec:c:${r.id}`),
+    ...emergencyContactsMapeado.updated.map((r) => `ec:u:${r.id}`),
+    ...emergencyContactsMapeado.deleted.map((id) => `ec:d:${id}`),
+    ...alertsMapeado.created.map((r) => `a:c:${r.id}`),
+    ...alertsMapeado.deleted.map((id) => `a:d:${id}`),
+    ...alertDispatchesMapeado.created.map((r) => `ad:c:${r.id}`),
+    ...alertDispatchesMapeado.deleted.map((id) => `ad:d:${id}`),
+  ];
+
   return {
+    push_id: gerarChaveIdempotenciaPush(assinaturas, lastPulledAt),
+    last_pulled_at: lastPulledAt,
     changes: {
-      evento_medicao: {
-        created: measurements.created.map(mapearMedicaoLocalParaServidor),
-        updated: measurements.updated.map(mapearMedicaoLocalParaServidor),
-        deleted: measurements.deleted,
-      },
-      emergency_contacts: {
-        created: emergencyContacts.created.map(mapearContatoLocalParaServidor),
-        updated: emergencyContacts.updated.map(mapearContatoLocalParaServidor),
-        deleted: emergencyContacts.deleted,
-      },
-      alerts: {
-        created: alerts.created.map(mapearAlertaLocalParaServidor),
-        updated: [],
-        deleted: alerts.deleted,
-      },
-      alert_dispatches: {
-        created: alertDispatches.created.map(mapearDisparoLocalParaServidor),
-        updated: [],
-        deleted: alertDispatches.deleted,
-      },
+      evento_medicao: eventoMedicaoMapeado,
+      emergency_contacts: emergencyContactsMapeado,
+      alerts: alertsMapeado,
+      alert_dispatches: alertDispatchesMapeado,
     },
   };
+}
+
+export function possuiAlteracoesParaPush(payload: PushBackendPayload): boolean {
+  const { evento_medicao, emergency_contacts, alerts, alert_dispatches } = payload.changes;
+
+  return (
+    evento_medicao.created.length > 0 ||
+    evento_medicao.updated.length > 0 ||
+    evento_medicao.deleted.length > 0 ||
+    emergency_contacts.created.length > 0 ||
+    emergency_contacts.updated.length > 0 ||
+    emergency_contacts.deleted.length > 0 ||
+    alerts.created.length > 0 ||
+    alerts.deleted.length > 0 ||
+    alert_dispatches.created.length > 0 ||
+    alert_dispatches.deleted.length > 0
+  );
 }
