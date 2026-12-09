@@ -1,5 +1,6 @@
 import { Q } from '@nozbe/watermelondb';
 import database from '../database';
+import { syncData } from '../../services/sync';
 import EmergencyContact, {
   type CanalComunicacao,
   type ParentescoContato,
@@ -31,7 +32,7 @@ export async function salvarContatoEmergencia(
 ): Promise<EmergencyContact> {
   const collection = database.get<EmergencyContact>('emergency_contacts');
 
-  return database.write(async () => {
+  const contatoCriado = await database.write(async () => {
     return collection.create((contato) => {
       contato.clienteId = dados.clienteId;
       contato.nome = dados.nome.trim();
@@ -42,6 +43,11 @@ export async function salvarContatoEmergencia(
       contato.statusSincronizacao = 'pending';
     });
   });
+
+  // Dispara a sincronização imediatamente em segundo plano (fora do database.write)
+  void syncData().catch((err) => console.log('Sync pendente (contato):', err));
+
+  return contatoCriado;
 }
 
 export async function removerContatoEmergencia(id: string): Promise<void> {
@@ -51,4 +57,7 @@ export async function removerContatoEmergencia(id: string): Promise<void> {
     const contato = await collection.find(id);
     await contato.markAsDeleted();
   });
+
+  // Dispara a sincronização imediatamente em segundo plano (fora do database.write)
+  void syncData().catch((err) => console.log('Sync pendente (exclusão contato):', err));
 }

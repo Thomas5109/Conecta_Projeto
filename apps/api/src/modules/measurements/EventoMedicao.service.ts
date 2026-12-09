@@ -1,4 +1,8 @@
-import { EventoMedicaoRepository, WatermelonPushChanges } from './eventoMedicao.repository.js';
+import {
+  EventoMedicaoRepository,
+  FullSyncPushPayload,
+  WatermelonPushChanges,
+} from './eventoMedicao.repository.js';
 import { Prisma } from '@prisma/client';
 
 export class EventoMedicaoService {
@@ -14,7 +18,10 @@ export class EventoMedicaoService {
     const validTimestamp = lastPulledAt ? new Date(lastPulledAt) : new Date(0);
 
     // 2. Busca os dados brutos através do Repositório
-    const rawRecords = await this.eventoRepo.getMeasurementsSince(validTimestamp, idCliente);
+    const [rawRecords, rawContacts] = await Promise.all([
+      this.eventoRepo.getMeasurementsSince(validTimestamp, idCliente),
+      this.eventoRepo.getEmergencyContactsSince(validTimestamp, idCliente),
+    ]);
 
     // 3. Formatação da Resposta para o WatermelonDB
     const created: any[] = [];
@@ -34,12 +41,31 @@ export class EventoMedicaoService {
       }
     }
 
+    const contactsCreated: any[] = [];
+    const contactsUpdated: any[] = [];
+    const contactsDeleted: string[] = [];
+
+    for (const contact of rawContacts) {
+      if (contact.deleted_at) {
+        contactsDeleted.push(contact.id_contato_emergencia);
+      } else if (contact.created_at > validTimestamp) {
+        contactsCreated.push({ ...contact, id: contact.id_contato_emergencia });
+      } else {
+        contactsUpdated.push({ ...contact, id: contact.id_contato_emergencia });
+      }
+    }
+
     return {
       changes: {
         evento_medicao: {
           created,
           updated,
           deleted,
+        },
+        contato_de_emergencia: {
+          created: contactsCreated,
+          updated: contactsUpdated,
+          deleted: contactsDeleted,
         },
       },
       timestamp: Date.now(), // Timestamp do servidor no momento exato do PULL
@@ -51,11 +77,20 @@ export class EventoMedicaoService {
    * Aplica validações clínicas de domínio e estruturais (HL7 FHIR) antes de salvar.
    */
   async pushSyncService(
-    syncPayload: WatermelonPushChanges<Prisma.EventoMedicaoUncheckedCreateInput>,
+    syncPayload:
+      | WatermelonPushChanges<Prisma.EventoMedicaoUncheckedCreateInput>
+      | FullSyncPushPayload,
     idCliente: string
   ) {
-    // Une as listas de criações e atualizações para aplicar a mesma validação clínica em ambas
-    const recordsToValidate = [...syncPayload.created, ...syncPayload.updated];
+    const medicoesChanges: WatermelonPushChanges<Prisma.EventoMedicaoUncheckedCreateInput> =
+      'evento_medicao' in syncPayload && syncPayload.evento_medicao
+        ? syncPayload.evento_medicao
+        : 'created' in syncPayload
+          ? syncPayload
+          : { created: [], updated: [], deleted: [] };
+
+    // Une as listas de criações e atualizações de medições para aplicar a mesma validação clínica em ambas
+    const recordsToValidate = [...medicoesChanges.created, ...medicoesChanges.updated];
 
     for (const record of recordsToValidate) {
       this.validarRegrasClinicasEFHIR(record);

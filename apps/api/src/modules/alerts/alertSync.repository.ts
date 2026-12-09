@@ -1,16 +1,19 @@
 import { PrismaClient, Prisma } from '@prisma/client';
 
+export interface SyncContatoPayload {
+  id: string;
+  cliente_id: string;
+  nome: string;
+  telefone: string;
+  parentesco: string;
+  canal_preferencial?: string;
+  status: string;
+}
+
 export interface SyncContatosAlertasPayload {
   emergency_contacts?: {
-    created?: Array<{
-      id: string;
-      cliente_id: string;
-      nome: string;
-      telefone: string;
-      parentesco: string;
-      canal_preferencial?: string;
-      status: string;
-    }>;
+    created?: SyncContatoPayload[];
+    updated?: SyncContatoPayload[];
     deleted?: string[];
   };
   alerts?: {
@@ -35,12 +38,15 @@ export interface SyncContatosAlertasPayload {
 export function montarOperacoesSyncAlertas(
   prisma: PrismaClient,
   changes: SyncContatosAlertasPayload,
+  idCliente?: string,
 ): Prisma.PrismaPromise<unknown>[] {
   const operacoes: Prisma.PrismaPromise<unknown>[] = [];
+  const agora = new Date();
 
-  // 1. Contatos de emergência criados no app
+  // 1. Contatos de emergência criados ou atualizados no app
   const contatosCriados = changes.emergency_contacts?.created ?? [];
   for (const c of contatosCriados) {
+    const clienteIdResolvido = idCliente ?? c.cliente_id;
     operacoes.push(
       prisma.contato_de_emergencia.upsert({
         where: { id_contato_emergencia: c.id },
@@ -51,10 +57,11 @@ export function montarOperacoesSyncAlertas(
           canal_preferencial: (c.canal_preferencial ?? 'WHATSAPP') as any,
           status: (c.status ?? 'ATIVO') as any,
           deleted_at: null,
+          updated_at: agora,
         },
         create: {
           id_contato_emergencia: c.id,
-          id_cliente: c.cliente_id,
+          id_cliente: clienteIdResolvido,
           nome: c.nome,
           telefone: c.telefone,
           parentesco: c.parentesco as any,
@@ -65,13 +72,38 @@ export function montarOperacoesSyncAlertas(
     );
   }
 
+  const contatosAtualizados = changes.emergency_contacts?.updated ?? [];
+  for (const c of contatosAtualizados) {
+    operacoes.push(
+      prisma.contato_de_emergencia.updateMany({
+        where: {
+          id_contato_emergencia: c.id,
+          ...(idCliente ? { id_cliente: idCliente } : {}),
+          deleted_at: null,
+        },
+        data: {
+          nome: c.nome,
+          telefone: c.telefone,
+          parentesco: c.parentesco as any,
+          canal_preferencial: (c.canal_preferencial ?? 'WHATSAPP') as any,
+          status: (c.status ?? 'ATIVO') as any,
+          updated_at: agora,
+        },
+      }),
+    );
+  }
+
   // Contatos removidos no app (soft delete)
   const contatosRemovidos = changes.emergency_contacts?.deleted ?? [];
   if (contatosRemovidos.length > 0) {
     operacoes.push(
       prisma.contato_de_emergencia.updateMany({
-        where: { id_contato_emergencia: { in: contatosRemovidos } },
-        data: { deleted_at: new Date(), status: 'INATIVO' },
+        where: {
+          id_contato_emergencia: { in: contatosRemovidos },
+          ...(idCliente ? { id_cliente: idCliente } : {}),
+          deleted_at: null,
+        },
+        data: { deleted_at: agora, updated_at: agora, status: 'INATIVO' },
       }),
     );
   }

@@ -9,6 +9,7 @@ import { clientRoutes } from './modules/clients/client.routes.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { syncRoutes } from './modules/measurements/eventoMedicao.sync.routes.js';
 import { alertWebhookRoutes } from './modules/alerts/webhooks/alertWebhook.routes.js';
+import { emergencyContactsRoutes } from './modules/emergency-contacts/emergencyContacts.routes.js';
 
 export function buildApp() {
     const app = Fastify({
@@ -41,6 +42,7 @@ export function buildApp() {
     app.register(authRoutes);
     app.register(syncRoutes);
     app.register(alertWebhookRoutes);
+    app.register(emergencyContactsRoutes);
 
     return app;
 }

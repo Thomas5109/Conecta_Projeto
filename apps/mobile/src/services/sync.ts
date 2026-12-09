@@ -19,6 +19,7 @@ const PULL_TIMEOUT_MS = 8_000;
 const PUSH_TIMEOUT_MS = 15_000;
 
 let syncEmAndamento: Promise<boolean> | null = null;
+let syncPendente = false;
 
 async function tratarErroResposta(
   response: Response,
@@ -42,6 +43,7 @@ export function syncData(): Promise<boolean> {
   }
 
   if (syncEmAndamento) {
+    syncPendente = true;
     return syncEmAndamento;
   }
 
@@ -133,6 +135,10 @@ export function syncData(): Promise<boolean> {
     return true;
   })().finally(() => {
     syncEmAndamento = null;
+    if (syncPendente) {
+      syncPendente = false;
+      void syncData().catch((err) => console.log('Sync pendente (reagendado):', err));
+    }
   });
 
   return syncEmAndamento;

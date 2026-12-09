@@ -1,5 +1,5 @@
 import prisma from '../../infrastructure/database/Prisma.database.js';
-import { Prisma, EventoMedicao } from '@prisma/client';
+import { Prisma, EventoMedicao, contato_de_emergencia } from '@prisma/client';
 import {
   montarOperacoesSyncAlertas,
   type SyncContatosAlertasPayload,
@@ -19,7 +19,7 @@ function aplicarClienteNoPayloadAlertas(
   payload: SyncContatosAlertasPayload,
   idCliente: string,
 ): SyncContatosAlertasPayload {
-  if (!payload.emergency_contacts?.created?.length) {
+  if (!payload.emergency_contacts) {
     return payload;
   }
 
@@ -27,7 +27,11 @@ function aplicarClienteNoPayloadAlertas(
     ...payload,
     emergency_contacts: {
       ...payload.emergency_contacts,
-      created: payload.emergency_contacts.created.map((contato) => ({
+      created: payload.emergency_contacts.created?.map((contato) => ({
+        ...contato,
+        cliente_id: idCliente,
+      })),
+      updated: payload.emergency_contacts.updated?.map((contato) => ({
         ...contato,
         cliente_id: idCliente,
       })),
@@ -38,6 +42,20 @@ function aplicarClienteNoPayloadAlertas(
 export class EventoMedicaoRepository {
   async getMeasurementsSince(lastPulledAt: Date, idCliente: string): Promise<EventoMedicao[]> {
     return prisma.eventoMedicao.findMany({
+      where: {
+        id_cliente: idCliente,
+        updated_at: {
+          gt: lastPulledAt,
+        },
+      },
+    });
+  }
+
+  async getEmergencyContactsSince(
+    lastPulledAt: Date,
+    idCliente: string,
+  ): Promise<contato_de_emergencia[]> {
+    return prisma.contato_de_emergencia.findMany({
       where: {
         id_cliente: idCliente,
         updated_at: {
@@ -62,7 +80,12 @@ export class EventoMedicaoRepository {
           : { created: [], updated: [], deleted: [] };
 
     const alertasPayloadBruto: SyncContatosAlertasPayload = {
-      ...('evento_medicao' in changes ? changes : {}),
+      ...('evento_medicao' in changes ||
+      'emergency_contacts' in changes ||
+      'alerts' in changes ||
+      'alert_dispatches' in changes
+        ? (changes as SyncContatosAlertasPayload)
+        : {}),
       ...(extraPayload ?? {}),
     };
 
@@ -122,8 +145,8 @@ export class EventoMedicaoRepository {
       );
     }
 
-    // Chamada corrigida com exatamente 2 argumentos
-    const operacoesAlertas = montarOperacoesSyncAlertas(prisma, alertasPayload);
+    // Chamada corrigida com isolamento de cliente para contatos e alertas
+    const operacoesAlertas = montarOperacoesSyncAlertas(prisma, alertasPayload, idCliente);
     operacoes.push(...operacoesAlertas);
 
     if (operacoes.length > 0) {
