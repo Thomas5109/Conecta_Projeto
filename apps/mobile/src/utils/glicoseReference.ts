@@ -9,8 +9,7 @@ export const PERFIS_REFERENCIA_GLICOSE: {
     rotulo: string;
 }[] = [
     { valor: 'ADULTO_SEM_DIABETES', rotulo: 'Adulto sem diabetes' },
-    { valor: 'ADULTO_COM_DIABETES', rotulo: 'Adulto com diabetes · metas SBD' },
-    { valor: 'GESTACIONAL', rotulo: 'Gestante com diabetes gestacional' },
+    { valor: 'ADULTO_COM_DIABETES', rotulo: 'Adulto com diabetes' },
 ];
 
 export const CONTEXTOS_GLICOSE: {
@@ -49,12 +48,6 @@ const faixas: Record<
         DUAS_HORAS_APOS_REFEICAO: { minimo: 70, maximo: 180, maximoInclusivo: false, rotulo: '70 a <180 mg/dL' },
         ANTES_DORMIR: { minimo: 90, maximo: 150, maximoInclusivo: true, rotulo: '90 a 150 mg/dL' },
     },
-    GESTACIONAL: {
-        JEJUM: { minimo: 70, maximo: 95, maximoInclusivo: false, rotulo: '70 a <95 mg/dL' },
-        ANTES_REFEICAO: { minimo: 70, maximo: 95, maximoInclusivo: false, rotulo: '70 a <95 mg/dL' },
-        UMA_HORA_APOS_REFEICAO: { minimo: 70, maximo: 140, maximoInclusivo: false, rotulo: '70 a <140 mg/dL' },
-        DUAS_HORAS_APOS_REFEICAO: { minimo: 70, maximo: 120, maximoInclusivo: false, rotulo: '70 a <120 mg/dL' },
-    },
 };
 
 export function classificarGlicose(
@@ -86,6 +79,5 @@ export function isPerfilReferenciaGlicose(
     valor: unknown,
 ): valor is PerfilReferenciaGlicose {
     return valor === 'ADULTO_SEM_DIABETES' ||
-        valor === 'ADULTO_COM_DIABETES' ||
-        valor === 'GESTACIONAL';
+        valor === 'ADULTO_COM_DIABETES';
 }

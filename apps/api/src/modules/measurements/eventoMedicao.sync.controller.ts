@@ -47,30 +47,34 @@ export class SyncController {
   async push(request: FastifyRequest, reply: FastifyReply) {
     try {
       // 1. Schema Zod para validar a árvore JSON enviada pelo WatermelonDB
+      const tableChangesSchema = z.object({
+        created: z.array(z.any()).default([]),
+        updated: z.array(z.any()).default([]),
+        deleted: z.array(z.string()).default([]), // O WatermelonDB envia apenas os IDs (strings) para deleção
+      });
+
+      const emptyTable = { created: [], updated: [], deleted: [] };
+
       const pushBodySchema = z.object({
         changes: z.object({
-          evento_medicao: z.object({
-            created: z.array(z.any()),
-            updated: z.array(z.any()),
-            deleted: z.array(z.string()), // O WatermelonDB envia apenas os IDs (strings) para deleção
-          }),
+          evento_medicao: tableChangesSchema.optional().default(emptyTable),
+          emergency_contacts: tableChangesSchema.optional().default(emptyTable),
+          alerts: tableChangesSchema.optional().default(emptyTable),
+          alert_dispatches: tableChangesSchema.optional().default(emptyTable),
         }),
       });
 
       const { changes } = pushBodySchema.parse(request.body);
 
-      // 2. Extrai as listas específicas da tabela evento_medicao
-      const payloadMedicoes = changes.evento_medicao;
-
-      // 3. Segurança: Extrai o ID do cliente autenticado
+      // 2. Segurança: Extrai o ID do cliente autenticado
       const idCliente = (request.user as any)?.id_cliente;
 
       if (!idCliente) {
         return reply.status(401).send({ error: 'Usuário não autenticado.' });
       }
 
-      // 4. Chama o Service (que fará as validações clínicas e do FHIR)
-      await this.eventoService.pushSyncService(payloadMedicoes, idCliente);
+      // 3. Chama o Service (que validará medições e persistirá medições, contatos e alertas em transação)
+      await this.eventoService.pushSyncService(changes, idCliente);
 
       // 5. Sucesso absoluto (Tudo ou Nada concluído com sucesso)
       return reply.status(200).send({ success: true });

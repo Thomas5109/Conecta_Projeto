@@ -8,8 +8,7 @@ export type ContextoGlicose =
 
 export type PerfilReferenciaGlicose =
     | 'ADULTO_SEM_DIABETES'
-    | 'ADULTO_COM_DIABETES'
-    | 'GESTACIONAL';
+    | 'ADULTO_COM_DIABETES';
 
 export type StatusReferenciaGlicose =
     | 'DENTRO_DA_META'

@@ -8,7 +8,7 @@ async function buscarUsuarioPorCampo(
     const condicao = campo === 'email' ? 'LOWER(u.email)' : 'u.cpf';
     const consulta = [
         'SELECT u.id_usuario, u.email, u.senha, u.status_da_conta,',
-        '       u.tipo_usuario, c.id_cliente, c.nome',
+        '       u.tipo_usuario, c.id_cliente, c.nome, c.telefone',
         'FROM usuario AS u',
         'LEFT JOIN usuario_cliente AS c ON c.id_usuario = u.id_usuario',
         'WHERE ' + condicao + ' = $1',

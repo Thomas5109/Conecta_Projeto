@@ -34,5 +34,6 @@ export interface UsuarioLocal {
     idCliente: string | number | null;
     nome: string;
     email: string;
+    telefone?: string | null;
     tipoUsuario: string;
 }

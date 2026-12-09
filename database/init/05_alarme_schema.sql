@@ -1,4 +1,3 @@
-CREATE TYPE canal_comunicacao_enum AS ENUM ('WHATSAPP', 'SMS', 'PUSH', 'LIGACAO');
 CREATE TYPE status_envio_enum AS ENUM ('PENDENTE', 'PROCESSANDO', 'ENVIADO', 'FALHA', 'ENTREGUE');
 
 -- ============================================================================
@@ -14,7 +13,6 @@ CREATE TABLE alerta_medicao (
     
     -- O texto montado pelo app no momento da crise ("Atenção, Glicose de João está em 450 mg/dL")
     texto_da_notificacao VARCHAR(500) NOT NULL,
-    
     -- Timestamp exato de quando o aplicativo detectou a anomalia clinicamente
     data_e_hora_geracao TIMESTAMP WITH TIME ZONE NOT NULL,
     
@@ -35,6 +33,9 @@ CREATE TABLE envio_alerta (
     
     id_alerta VARCHAR(255) NOT NULL REFERENCES alerta_medicao(id_alerta) ON DELETE CASCADE,
     id_contato_emergencia VARCHAR(255) NOT NULL REFERENCES contato_de_emergencia(id_contato_emergencia) ON DELETE CASCADE,
+
+    -- Rastreio externo do PostgreSQL e Prisma
+    id_mensagem_externa VARCHAR(255),
     
     canal_de_comunicacao canal_comunicacao_enum NOT NULL,
     
@@ -59,3 +60,5 @@ CREATE INDEX idx_alerta_evento ON alerta_medicao(id_evento_medicao);
 -- Índice crítico: Acelera o Polling Assíncrono dos Workers do backend 
 -- que estão buscando disparos pendentes para enviar via API (WhatsApp/SMS)
 CREATE INDEX idx_envio_alerta_pendente ON envio_alerta(status_de_envio) WHERE status_de_envio = 'PENDENTE';
+
+CREATE INDEX idx_envio_alerta_msg_externa ON envio_alerta(id_mensagem_externa);

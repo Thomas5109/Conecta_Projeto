@@ -1,20 +1,47 @@
 import prisma from '../../infrastructure/database/Prisma.database.js';
-import { Prisma, EventoMedicao } from '@prisma/client';
+import { Prisma, EventoMedicao, contato_de_emergencia } from '@prisma/client';
+import {
+  montarOperacoesSyncAlertas,
+  type SyncContatosAlertasPayload,
+} from '../alerts/alertSync.repository.js';
 
-// Tipagem padrão do payload de Push do WatermelonDB
 export type WatermelonPushChanges<T> = {
   created: T[];
   updated: T[];
   deleted: string[];
 };
 
+export interface FullSyncPushPayload extends SyncContatosAlertasPayload {
+  evento_medicao?: WatermelonPushChanges<Prisma.EventoMedicaoUncheckedCreateInput>;
+}
+
+function aplicarClienteNoPayloadAlertas(
+  payload: SyncContatosAlertasPayload,
+  idCliente: string,
+): SyncContatosAlertasPayload {
+  if (!payload.emergency_contacts) {
+    return payload;
+  }
+
+  return {
+    ...payload,
+    emergency_contacts: {
+      ...payload.emergency_contacts,
+      created: payload.emergency_contacts.created?.map((contato) => ({
+        ...contato,
+        cliente_id: idCliente,
+      })),
+      updated: payload.emergency_contacts.updated?.map((contato) => ({
+        ...contato,
+        cliente_id: idCliente,
+      })),
+    },
+  };
+}
+
 export class EventoMedicaoRepository {
-  /**
-   * PULL: Busca todos os registros alterados desde a última sincronização,
-   * isolando estritamente pelo cliente autenticado no JWT.
-   */
   async getMeasurementsSince(lastPulledAt: Date, idCliente: string): Promise<EventoMedicao[]> {
-    return await prisma.eventoMedicao.findMany({
+    return prisma.eventoMedicao.findMany({
       where: {
         id_cliente: idCliente,
         updated_at: {
@@ -24,20 +51,52 @@ export class EventoMedicaoRepository {
     });
   }
 
-  /**
-   * PUSH: Processa as alterações locais do celular aplicando a regra "Tudo ou Nada".
-   */
-  async processPushChanges(
-    changes: WatermelonPushChanges<Prisma.EventoMedicaoUncheckedCreateInput>,
+  async getEmergencyContactsSince(
+    lastPulledAt: Date,
     idCliente: string,
-  ): Promise<void> {
-    const { created, updated, deleted } = changes;
-    const operacoes = [];
+  ): Promise<contato_de_emergencia[]> {
+    return prisma.contato_de_emergencia.findMany({
+      where: {
+        id_cliente: idCliente,
+        updated_at: {
+          gt: lastPulledAt,
+        },
+      },
+    });
+  }
 
-    // 1. CREATE: Filtra apenas as colunas válidas do Postgres e força o id_cliente do JWT
+  async processPushChanges(
+    changes:
+      | WatermelonPushChanges<Prisma.EventoMedicaoUncheckedCreateInput>
+      | FullSyncPushPayload,
+    idCliente: string,
+    extraPayload?: SyncContatosAlertasPayload,
+  ): Promise<void> {
+    const medicoesChanges: WatermelonPushChanges<Prisma.EventoMedicaoUncheckedCreateInput> =
+      'evento_medicao' in changes && changes.evento_medicao
+        ? changes.evento_medicao
+        : 'created' in changes
+          ? changes
+          : { created: [], updated: [], deleted: [] };
+
+    const alertasPayloadBruto: SyncContatosAlertasPayload = {
+      ...('evento_medicao' in changes ||
+      'emergency_contacts' in changes ||
+      'alerts' in changes ||
+      'alert_dispatches' in changes
+        ? (changes as SyncContatosAlertasPayload)
+        : {}),
+      ...(extraPayload ?? {}),
+    };
+
+    const alertasPayload = aplicarClienteNoPayloadAlertas(alertasPayloadBruto, idCliente);
+
+    const { created, updated, deleted } = medicoesChanges;
+    const operacoes: Prisma.PrismaPromise<unknown>[] = [];
+
     if (created.length > 0) {
       const recordsToCreate = created.map((record) => ({
-        id_evento_medicao: record.id_evento_medicao ?? (record as any).id,
+        id_evento_medicao: record.id_evento_medicao ?? (record as { id?: string }).id,
         id_cliente: idCliente,
         id_tipo_medicao: record.id_tipo_medicao,
         data_hora_do_evento: new Date(record.data_hora_do_evento),
@@ -52,10 +111,9 @@ export class EventoMedicaoRepository {
       );
     }
 
-    // 2. UPDATE: Exige que o registro pertença ao id_cliente autenticado
     if (updated.length > 0) {
       for (const record of updated) {
-        const idEvento = record.id_evento_medicao ?? (record as any).id;
+        const idEvento = record.id_evento_medicao ?? (record as { id?: string }).id;
 
         operacoes.push(
           prisma.eventoMedicao.updateMany({
@@ -73,7 +131,6 @@ export class EventoMedicaoRepository {
       }
     }
 
-    // 3. DELETE (Soft Delete): Marca como deletado em lote apenas registros do próprio cliente
     if (deleted.length > 0) {
       operacoes.push(
         prisma.eventoMedicao.updateMany({
@@ -87,6 +144,10 @@ export class EventoMedicaoRepository {
         }),
       );
     }
+
+    // Chamada corrigida com isolamento de cliente para contatos e alertas
+    const operacoesAlertas = montarOperacoesSyncAlertas(prisma, alertasPayload, idCliente);
+    operacoes.push(...operacoesAlertas);
 
     if (operacoes.length > 0) {
       await prisma.$transaction(operacoes);

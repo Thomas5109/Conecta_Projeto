@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { fazerLogin } from '../services/api/authApi';
-import { salvarUsuario } from '../services/storage/localData';
 
 export function useLogin() {
     const [identificador, setIdentificador] = useState('');
@@ -20,14 +19,7 @@ export function useLogin() {
 
         setCarregando(true);
         try {
-            const resposta = await fazerLogin(valor, senha);
-            await salvarUsuario({
-                idUsuario: resposta.usuario.idUsuario,
-                idCliente: resposta.usuario.cliente?.idCliente ?? null,
-                nome: resposta.usuario.cliente?.nome ?? '',
-                email: resposta.usuario.email,
-                tipoUsuario: resposta.usuario.tipoUsuario,
-            });
+            await fazerLogin(valor, senha);
             return true;
         } catch (error) {
             setErro(error instanceof Error ? error.message : 'Ocorreu um erro inesperado.');
