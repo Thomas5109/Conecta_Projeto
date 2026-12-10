@@ -14,6 +14,21 @@ export interface NovoContatoEmergenciaInput {
   canalPreferencial: CanalComunicacao;
 }
 
+export interface AtualizarContatoEmergenciaInput {
+  nome?: string;
+  telefone?: string;
+  parentesco?: ParentescoContato;
+  canalPreferencial?: CanalComunicacao;
+}
+
+function normalizarCanalComunicacao(canal?: string | null): CanalComunicacao {
+  const valor = String(canal ?? '').trim().toUpperCase();
+  if (valor === 'SMS' || valor === 'WHATSAPP') {
+    return valor;
+  }
+  return 'WHATSAPP';
+}
+
 export async function listarContatosEmergencia(
   clienteId: string,
 ): Promise<EmergencyContact[]> {
@@ -36,9 +51,11 @@ export async function salvarContatoEmergencia(
     return collection.create((contato) => {
       contato.clienteId = dados.clienteId;
       contato.nome = dados.nome.trim();
-      contato.telefone = dados.telefone;
+      contato.telefone = dados.telefone.trim();
       contato.parentesco = dados.parentesco;
-      contato.canalPreferencial = dados.canalPreferencial;
+      contato.canalPreferencial = normalizarCanalComunicacao(
+        dados.canalPreferencial,
+      );
       contato.status = 'ATIVO';
       contato.statusSincronizacao = 'pending';
     });
@@ -50,6 +67,41 @@ export async function salvarContatoEmergencia(
   return contatoCriado;
 }
 
+export async function atualizarContatoEmergencia(
+  id: string,
+  dados: AtualizarContatoEmergenciaInput,
+): Promise<EmergencyContact> {
+  const collection = database.get<EmergencyContact>('emergency_contacts');
+
+  const contatoAtualizado = await database.write(async () => {
+    const contato = await collection.find(id);
+    return contato.update((registro) => {
+      if (dados.nome !== undefined) {
+        registro.nome = dados.nome.trim();
+      }
+      if (dados.telefone !== undefined) {
+        registro.telefone = dados.telefone.trim();
+      }
+      if (dados.parentesco !== undefined) {
+        registro.parentesco = dados.parentesco;
+      }
+      if (dados.canalPreferencial !== undefined) {
+        registro.canalPreferencial = normalizarCanalComunicacao(
+          dados.canalPreferencial,
+        );
+      }
+      registro.statusSincronizacao = 'pending';
+    });
+  });
+
+  // Dispara a sincronização imediatamente em segundo plano (fora do database.write)
+  void syncData().catch((err) =>
+    console.log('Sync pendente (atualização contato):', err),
+  );
+
+  return contatoAtualizado;
+}
+
 export async function removerContatoEmergencia(id: string): Promise<void> {
   const collection = database.get<EmergencyContact>('emergency_contacts');
 
@@ -59,5 +111,7 @@ export async function removerContatoEmergencia(id: string): Promise<void> {
   });
 
   // Dispara a sincronização imediatamente em segundo plano (fora do database.write)
-  void syncData().catch((err) => console.log('Sync pendente (exclusão contato):', err));
+  void syncData().catch((err) =>
+    console.log('Sync pendente (exclusão contato):', err),
+  );
 }

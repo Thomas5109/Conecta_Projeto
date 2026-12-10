@@ -36,7 +36,7 @@ export default function ContatosScreen() {
   const [ddd, setDdd] = useState('');
   const [numeroTelefone, setNumeroTelefone] = useState('');
   const [parentesco, setParentesco] = useState<ParentescoContato>('FILHO_A');
-  const [canalPreferencial, setCanalPreferencial] = useState<CanalComunicacao>('WHATSAPP');
+  const [canalPreferencial, setCanalPreferencial] = useState<CanalComunicacao>('SMS');
   const [contatos, setContatos] = useState<EmergencyContact[]>([]);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
@@ -96,7 +96,7 @@ export default function ContatosScreen() {
       setDdd('');
       setNumeroTelefone('');
       setParentesco('FILHO_A');
-      setCanalPreferencial('WHATSAPP');
+      setCanalPreferencial('SMS');
       setMensagem('Contato de emergência salvo no banco local.');
     } catch {
       setErro('Não foi possível salvar o contato de emergência.');

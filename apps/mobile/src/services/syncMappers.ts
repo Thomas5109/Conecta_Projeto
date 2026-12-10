@@ -102,7 +102,7 @@ export function mapearContatoServidorParaLocal(record: Record<string, unknown>) 
     nome: String(record.nome ?? ''),
     telefone: String(record.telefone ?? ''),
     parentesco: String(record.parentesco ?? 'OUTRO'),
-    canal_preferencial: String(record.canal_preferencial ?? 'WHATSAPP'),
+    canal_preferencial: String(record.canal_preferencial ?? 'SMS'),
     status: String(record.status ?? 'ATIVO'),
     sync_status: 'sincronizado',
     created_at: new Date(String(record.created_at)).getTime(),
@@ -115,7 +115,7 @@ export function mapearDisparoServidorParaLocal(record: Record<string, unknown>) 
     id: String(record.id_envio ?? record.id),
     alerta_id: String(record.id_alerta ?? ''),
     contato_emergencia_id: String(record.id_contato_emergencia ?? ''),
-    canal_comunicacao: String(record.canal_de_comunicacao ?? 'WHATSAPP'),
+    canal_comunicacao: String(record.canal_de_comunicacao ?? 'SMS'),
     status_envio: String(record.status_de_envio ?? 'PENDENTE'),
     data_hora_envio: record.data_e_hora_do_envio
       ? new Date(String(record.data_e_hora_do_envio)).getTime()
@@ -199,6 +199,17 @@ export function mapearMedicaoLocalParaServidor(raw: Record<string, unknown>) {
   };
 }
 
+function normalizarCanal(
+  valor: unknown,
+  fallback: 'SMS' | 'WHATSAPP' = 'SMS',
+): 'SMS' | 'WHATSAPP' {
+  const canal = String(valor ?? '').trim().toUpperCase();
+  if (canal === 'SMS' || canal === 'WHATSAPP') {
+    return canal;
+  }
+  return fallback;
+}
+
 export function mapearContatoLocalParaServidor(raw: Record<string, unknown>) {
   return {
     id: String(raw.id),
@@ -206,7 +217,7 @@ export function mapearContatoLocalParaServidor(raw: Record<string, unknown>) {
     nome: String(raw.nome),
     telefone: String(raw.telefone),
     parentesco: String(raw.parentesco ?? 'OUTRO'),
-    canal_preferencial: String(raw.canal_preferencial ?? 'WHATSAPP'),
+    canal_preferencial: normalizarCanal(raw.canal_preferencial, 'SMS'),
     status: String(raw.status ?? 'ATIVO'),
   };
 }
@@ -225,7 +236,7 @@ export function mapearDisparoLocalParaServidor(raw: Record<string, unknown>) {
     id: String(raw.id),
     alerta_id: String(raw.alerta_id),
     contato_emergencia_id: String(raw.contato_emergencia_id),
-    canal_comunicacao: String(raw.canal_comunicacao ?? 'WHATSAPP'),
+    canal_comunicacao: normalizarCanal(raw.canal_comunicacao, 'SMS'),
     status_envio: String(raw.status_envio ?? 'PENDENTE'),
   };
 }

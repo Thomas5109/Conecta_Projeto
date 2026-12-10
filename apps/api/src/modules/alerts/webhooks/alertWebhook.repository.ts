@@ -23,4 +23,22 @@ export class AlertWebhookRepository {
 
     return resultado.count;
   }
+
+  async atualizarStatusPorIdExterno(
+    idMensagemExterna: string,
+    status: 'ENVIADO' | 'FALHA',
+  ): Promise<number> {
+    const resultado = await this.prisma.envio_alerta.updateMany({
+      where: {
+        id_mensagem_externa: idMensagemExterna,
+        deleted_at: null,
+      },
+      data: {
+        status_de_envio: status,
+        ...(status === 'ENVIADO' ? { data_e_hora_do_envio: new Date() } : {}),
+      },
+    });
+
+    return resultado.count;
+  }
 }

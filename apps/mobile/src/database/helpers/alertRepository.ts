@@ -2,7 +2,9 @@ import { Q, type Model } from '@nozbe/watermelondb';
 import database from '../database';
 import Alert from '../models/AlertModel';
 import AlertDispatch from '../models/AlertDispatchModel';
-import EmergencyContact from '../models/EmergencyContactModel';
+import EmergencyContact, {
+  type CanalComunicacao,
+} from '../models/EmergencyContactModel';
 import { formatarDataHoraCurta } from '../../utils/dateTime';
 import type { ResultadoReferenciaGlicose } from '../../types/glicose.types';
 
@@ -30,6 +32,14 @@ export interface PrepararAlertaParams {
   medicao: DadosMedicaoCritica;
 }
 
+function normalizarCanalComunicacao(canal?: string | null): CanalComunicacao {
+  const valor = String(canal ?? '').trim().toUpperCase();
+  if (valor === 'SMS' || valor === 'WHATSAPP') {
+    return valor;
+  }
+  return 'WHATSAPP';
+}
+
 function montarTextoNotificacao(
   nomePaciente: string | undefined,
   dataHora: Date,
@@ -39,9 +49,10 @@ function montarTextoNotificacao(
   const horario = formatarDataHoraCurta(dataHora);
 
   if (medicao.tipo === 'GLICOSE') {
-    const posicao = medicao.classificacao.status === 'ABAIXO_DA_META'
-      ? 'abaixo da faixa de referência'
-      : 'acima da faixa de referência';
+    const posicao =
+      medicao.classificacao.status === 'ABAIXO_DA_META'
+        ? 'abaixo da faixa de referência'
+        : 'acima da faixa de referência';
     const condicao = `${posicao} (${medicao.valorMgDl} mg/dL; faixa ${medicao.classificacao.faixa})`;
 
     return `ALERTA DE SAÚDE: ${identificacao} registrou glicose ${condicao} em ${horario} e precisa de ajuda.`;
@@ -84,7 +95,9 @@ export async function prepararRegistrosAlertaCritico({
     dispatchesCollection.prepareCreate((envio) => {
       envio.alertaId = alertaPreparado.id;
       envio.contatoEmergenciaId = contato.id;
-      envio.canalComunicacao = contato.canalPreferencial;
+      envio.canalComunicacao = normalizarCanalComunicacao(
+        contato.canalPreferencial,
+      );
       envio.statusEnvio = 'PENDENTE';
       envio.dataHoraEnvio = null;
       envio.dataHoraRecebimento = null;

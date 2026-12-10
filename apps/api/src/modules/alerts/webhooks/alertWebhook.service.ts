@@ -2,6 +2,7 @@ import { AlertWebhookRepository } from './alertWebhook.repository.js';
 import type {
   EventoEntregaWhatsApp,
   ResultadoProcessamentoWebhook,
+  TwilioStatusWebhookBody,
 } from './alertWebhook.types.js';
 
 const EVENTOS_ATUALIZACAO_MENSAGEM = new Set([
@@ -137,5 +138,47 @@ export class AlertWebhookService {
       processado: true,
       registrosAtualizados,
     };
+  }
+
+  //SMS
+  async processarStatusTwilio(payload: TwilioStatusWebhookBody): Promise<void> {
+    const messageSid = payload.MessageSid ?? payload.SmsSid;
+    const statusTwilio = payload.MessageStatus ?? payload.SmsStatus;
+
+    if (!messageSid || !statusTwilio) {
+      return;
+    }
+
+    let novoStatus: 'ENVIADO' | 'FALHA' | null = null;
+
+    if (statusTwilio === 'delivered') {
+      novoStatus = 'ENVIADO';
+    } else if (
+      statusTwilio === 'undelivered' ||
+      statusTwilio === 'failed' ||
+      statusTwilio === 'canceled'
+    ) {
+      novoStatus = 'FALHA';
+    }
+
+    // Ignora estados intermediários (queued, sending, sent, etc.)
+    if (!novoStatus) {
+      return;
+    }
+
+    if (novoStatus === 'FALHA') {
+      console.error(
+        `[WebhookTwilio] Falha na entrega do SMS (SID: ${messageSid}) - Código: ${payload.ErrorCode ?? 'N/A'} | Motivo: ${payload.ErrorMessage ?? 'Não informado'}`,
+      );
+    }
+
+    const registrosAtualizados =
+      await this.repository.atualizarStatusPorIdExterno(messageSid, novoStatus);
+
+    if (registrosAtualizados === 0) {
+      console.warn(
+        `[WebhookTwilio] Nenhum envio encontrado para MessageSid: ${messageSid}`,
+      );
+    }
   }
 }
