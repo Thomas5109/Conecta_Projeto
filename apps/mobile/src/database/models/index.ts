@@ -1,5 +1,15 @@
-export { default as Measurement } from './MeasurementModel';
-export { default as Reminder } from './ReminderModel';
-export { default as EmergencyContact } from './EmergencyContactModel';
-export { default as Alert } from './AlertModel';
-export { default as AlertDispatch } from './AlertDispatchModel';
+import Measurement from './MeasurementModel';
+import Reminder from './ReminderModel';
+import EmergencyContact from './EmergencyContactModel';
+import Alert from './AlertModel';
+import AlertDispatch from './AlertDispatchModel';
+
+export { Measurement, Reminder, EmergencyContact, Alert, AlertDispatch };
+
+export const modelClasses = [
+  Measurement,
+  Reminder,
+  EmergencyContact,
+  Alert,
+  AlertDispatch,
+];

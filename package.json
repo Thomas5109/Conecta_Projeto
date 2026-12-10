@@ -22,7 +22,7 @@
     "db:logs": "docker compose logs -f postgres",
     "setup": "npm ci",
     "webhook:cloud": "ssh -o StrictHostKeyChecking=no -R 80:localhost:3000 nokey@localhost.run",
-    "webhook:ngrok": "ngrok http --url=seu-nome-aleatorio.ngrok-free.app 3000"
+    "webhook:ngrok": "ngrok http --url=frosted-sandpaper-regress.ngrok-free.dev.app 3000"
   },
   "directories": {
     "doc": "docs"

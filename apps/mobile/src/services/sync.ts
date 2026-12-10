@@ -39,6 +39,7 @@ async function tratarErroResposta(
 
 export function syncData(): Promise<boolean> {
   if (Platform.OS === 'web') {
+    console.log('[SYNC] Ignorado: Platform.OS === web');
     return Promise.resolve(false);
   }
 
@@ -49,22 +50,29 @@ export function syncData(): Promise<boolean> {
 
   syncEmAndamento = (async () => {
     const netState = await NetInfo.fetch();
-    const online = Boolean(
-      netState.isConnected && netState.isInternetReachable !== false,
-    );
-    if (!online) return false;
+    // Em testes via IP local (LAN), isInternetReachable pode vir false mesmo com o backend acessível
+    const online = Boolean(netState.isConnected);
+    if (!online) {
+      console.log('[SYNC] Abortado: dispositivo offline', netState);
+      return false;
+    }
 
     const token = await lerToken();
-    if (!token) return false;
+    if (!token) {
+      console.log('[SYNC] Abortado: token JWT ausente no storage');
+      return false;
+    }
+
+    console.log('[SYNC] Iniciando synchronize...');
 
     await synchronize({
       database,
-      // Evita o Diagnostic error caso o servidor devolva em `created`
-      // um registro que o próprio dispositivo acabou de enviar no push.
       sendCreatedAsUpdated: true,
 
       pullChanges: async ({ lastPulledAt }) => {
         const urlParams = lastPulledAt ? `?last_pulled_at=${lastPulledAt}` : '';
+        console.log(`[SYNC] GET /sync${urlParams}`);
+
         const response = await fetchComTimeout(`/sync${urlParams}`, {
           method: 'GET',
           headers: {
@@ -110,10 +118,12 @@ export function syncData(): Promise<boolean> {
           lastPulledAt,
         );
 
-        // Se não há nenhuma alteração pendente, encerra sem abrir requisição HTTP.
         if (!possuiAlteracoesParaPush(payloadBackend)) {
+          console.log('[SYNC] Push ignorado: nenhuma alteração local pendente');
           return;
         }
+
+        console.log('[SYNC] POST /sync com push_id:', payloadBackend.push_id);
 
         const response = await fetchComTimeout('/sync', {
           method: 'POST',
@@ -132,6 +142,7 @@ export function syncData(): Promise<boolean> {
       },
     });
 
+    console.log('[SYNC] Concluído com sucesso');
     return true;
   })().finally(() => {
     syncEmAndamento = null;
