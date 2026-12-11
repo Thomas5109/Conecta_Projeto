@@ -3,12 +3,12 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../types/navigation.types';
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import MainScreenLayout from '../components/MainScreenLayout';
+import CampoGlicose from '../components/CampoGlicose';
 import ContextoRefeicaoSelector from '../components/ContextoRefeicaoSelector';
 import AlertaRiscoModal from '../components/AlertaRiscoModal';
 import { localDataStyles as styles } from '../theme/localDataStyles';
-import { colors } from '../theme/colors';
 import { salvarMedicaoGlicose } from '../database/helpers/measurementRepository';
 import { classificarGlicose, PERFIS_REFERENCIA_GLICOSE } from '../utils/glicoseReference';
 import {
@@ -225,20 +225,13 @@ export default function GlicoseScreen() {
                 </View>
             )}
 
-            <View style={{ position: 'relative', marginBottom: 28 }}>
-                <TextInput
-                    style={[styles.entrada, { minHeight: 112, borderColor: colors.primary, borderWidth: 3, fontSize: 50, fontWeight: '800', paddingRight: 98 }]}
-                    placeholder="105"
-                    placeholderTextColor={colors.placeholder}
-                    value={valor}
-                    onChangeText={(texto) => { setValor(texto); setErro(''); }}
-                    keyboardType="decimal-pad"
-                    editable={!carregando}
-                    accessibilityLabel="Valor da glicose em miligramas por decilitro"
-                />
-                <Text style={{ position: 'absolute', right: 18, top: 40, color: colors.textSecondary, fontSize: 18 }}>mg/dL</Text>
-            </View>
-
+            <CampoGlicose
+                style={{ marginBottom: 28 }}
+                value={valor}
+                onChangeText={(texto) => { setValor(texto); setErro(''); }}
+                editable={!carregando}
+                accessibilityLabel="Valor da glicose em miligramas por decilitro"
+            />
             <ContextoRefeicaoSelector valor={contexto} onChange={(proximo) => { setContexto(proximo); setErro(''); }} disabled={carregando} />
 
             {resultadoAtual && (

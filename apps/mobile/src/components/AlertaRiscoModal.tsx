@@ -1,4 +1,6 @@
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { layout } from '../theme/layout';
 
 interface AlertaRiscoModalProps {
     visivel: boolean;
@@ -26,61 +28,66 @@ export default function AlertaRiscoModal({
             transparent={false}
             onRequestClose={onFechar}
         >
-            <View style={styles.container}>
-                <View style={styles.conteudo}>
-                    <View style={styles.badge}>
-                        <Text style={styles.textoBadge}>ATENÇÃO: RISCO À SAÚDE</Text>
-                    </View>
-
-                    <Text style={styles.titulo}>{tituloMedicao}</Text>
-                    <Text style={styles.valor}>{valorMedicao}</Text>
-                    <Text style={styles.motivo}>{motivoRisco}</Text>
-
-                    <View style={styles.cartaoOrientacao}>
-                        <Text style={styles.tituloOrientacao}>Procure assistência médica</Text>
-                        <Text style={styles.textoOrientacao}>
-                            Esta medição está fora dos limites seguros. Entre em contato com um
-                            profissional de saúde, procure o atendimento médico mais próximo ou
-                            ligue para a emergência se sentir sintomas.
-                        </Text>
-                    </View>
-
-                    <View style={styles.statusMessage}>
-                        <View style={styles.statusIcon}>
-                            <Text style={styles.statusIconText}>{sincronizado ? '✓' : '↓'}</Text>
+            <SafeAreaView style={styles.container} edges={['top', 'right', 'bottom', 'left']}>
+                <ScrollView
+                    contentContainerStyle={styles.conteudoRolavel}
+                    showsVerticalScrollIndicator={false}
+                >
+                    <View style={styles.conteudo}>
+                        <View style={styles.badge}>
+                            <Text style={styles.textoBadge}>ATENÇÃO: RISCO À SAÚDE</Text>
                         </View>
-                        <Text style={styles.statusSync}>
-                            {sincronizado ? 'Registro sincronizado com a nuvem.' : 'Aguardando sincronização da mensagem.'}
-                        </Text>
+
+                        <Text style={styles.titulo}>{tituloMedicao}</Text>
+                        <Text style={styles.valor}>{valorMedicao}</Text>
+                        <Text style={styles.motivo}>{motivoRisco}</Text>
+
+                        <View style={styles.cartaoOrientacao}>
+                            <Text style={styles.tituloOrientacao}>Procure assistência médica</Text>
+                            <Text style={styles.textoOrientacao}>
+                                Esta medição está fora dos limites seguros. Entre em contato com um
+                                profissional de saúde, procure o atendimento médico mais próximo ou
+                                ligue para a emergência se sentir sintomas.
+                            </Text>
+                        </View>
+
+                        <View style={styles.statusMessage}>
+                            <View style={styles.statusIcon}>
+                                <Text style={styles.statusIconText}>{sincronizado ? '✓' : '↓'}</Text>
+                            </View>
+                            <Text style={styles.statusSync}>
+                                {sincronizado ? 'Registro sincronizado com a nuvem.' : 'Aguardando sincronização da mensagem.'}
+                            </Text>
+                        </View>
                     </View>
-                </View>
 
-                <View style={styles.rodape}>
-                    <Pressable
-                        style={styles.botaoEmergencia}
-                        onPress={() => void Linking.openURL('tel:192')}
-                        accessibilityRole="button"
-                    >
-                        <Text style={styles.textoBotaoEmergencia}>Ligar para o SAMU (192)</Text>
-                    </Pressable>
+                    <View style={styles.rodape}>
+                        <Pressable
+                            style={styles.botaoEmergencia}
+                            onPress={() => void Linking.openURL('tel:192')}
+                            accessibilityRole="button"
+                        >
+                            <Text style={styles.textoBotaoEmergencia}>Ligar para o SAMU (192)</Text>
+                        </Pressable>
 
-                    <Pressable
-                        style={styles.botaoPrincipal}
-                        onPress={onVerHistorico}
-                        accessibilityRole="button"
-                    >
-                        <Text style={styles.textoBotaoPrincipal}>Entendi, ver histórico</Text>
-                    </Pressable>
+                        <Pressable
+                            style={styles.botaoPrincipal}
+                            onPress={onVerHistorico}
+                            accessibilityRole="button"
+                        >
+                            <Text style={styles.textoBotaoPrincipal}>Entendi, ver histórico</Text>
+                        </Pressable>
 
-                    <Pressable
-                        style={styles.botaoSecundario}
-                        onPress={onFechar}
-                        accessibilityRole="button"
-                    >
-                        <Text style={styles.textoBotaoSecundario}>Fechar aviso</Text>
-                    </Pressable>
-                </View>
-            </View>
+                        <Pressable
+                            style={styles.botaoSecundario}
+                            onPress={onFechar}
+                            accessibilityRole="button"
+                        >
+                            <Text style={styles.textoBotaoSecundario}>Fechar aviso</Text>
+                        </Pressable>
+                    </View>
+                </ScrollView>
+            </SafeAreaView>
         </Modal>
     );
 }
@@ -89,12 +96,19 @@ const styles = StyleSheet.create({
     container: {
         flex: 1,
         backgroundColor: '#B91C1C',
-        paddingHorizontal: 24,
-        paddingVertical: 36,
+    },
+    conteudoRolavel: {
+        flexGrow: 1,
         justifyContent: 'space-between',
+        width: '100%',
+        maxWidth: layout.contentMaxWidth,
+        alignSelf: 'center',
+        paddingHorizontal: 24,
+        paddingVertical: 24,
     },
     conteudo: {
         flex: 1,
+        width: '100%',
         justifyContent: 'center',
         alignItems: 'center',
     },
@@ -110,6 +124,7 @@ const styles = StyleSheet.create({
         fontSize: 14,
         fontWeight: '800',
         letterSpacing: 0.8,
+        textAlign: 'center',
     },
     titulo: {
         color: '#FEE2E2',
@@ -185,13 +200,17 @@ const styles = StyleSheet.create({
         lineHeight: 19,
     },
     rodape: {
+        width: '100%',
         gap: 12,
+        marginTop: 24,
     },
     botaoEmergencia: {
         backgroundColor: '#7F1D1D',
         borderWidth: 1.5,
         borderColor: '#FFFFFF',
         minHeight: 54,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
         borderRadius: 12,
         justifyContent: 'center',
         alignItems: 'center',
@@ -200,10 +219,13 @@ const styles = StyleSheet.create({
         color: '#FFFFFF',
         fontSize: 17,
         fontWeight: '700',
+        textAlign: 'center',
     },
     botaoPrincipal: {
         backgroundColor: '#FFFFFF',
         minHeight: 56,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
         borderRadius: 12,
         justifyContent: 'center',
         alignItems: 'center',
@@ -212,9 +234,12 @@ const styles = StyleSheet.create({
         color: '#991B1B',
         fontSize: 18,
         fontWeight: '800',
+        textAlign: 'center',
     },
     botaoSecundario: {
         minHeight: 46,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
         justifyContent: 'center',
         alignItems: 'center',
     },
@@ -223,5 +248,6 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: '600',
         textDecorationLine: 'underline',
+        textAlign: 'center',
     },
 });

@@ -2,7 +2,8 @@ import { StyleSheet } from "react-native";
 
 import { colors } from "./colors";
 import { spacing } from "./spacing";
-import { typography } from "./typography";
+import { typography } from './typography';
+import { layout } from './layout';
 
 export const loginStyles = StyleSheet.create({
   container: {
@@ -12,13 +13,16 @@ export const loginStyles = StyleSheet.create({
 
   conteudo: {
     flexGrow: 1,
-    paddingHorizontal: 20,
+    width: '100%',
+    maxWidth: layout.formMaxWidth,
+    alignSelf: 'center',
+    paddingHorizontal: layout.screenHorizontal,
     paddingTop: 0,
     paddingBottom: spacing.screenVertical,
   },
 
   cabecalho: {
-    marginHorizontal: -20,
+    marginHorizontal: -layout.screenHorizontal,
     marginBottom: 28,
     paddingHorizontal: 24,
     paddingTop: 38,
@@ -26,6 +30,25 @@ export const loginStyles = StyleSheet.create({
     borderBottomLeftRadius: 34,
     borderBottomRightRadius: 34,
     backgroundColor: colors.primary,
+  },
+
+  marca: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    marginBottom: spacing.xl,
+  },
+
+  logo: {
+    width: 60,
+    height: 60,
+    borderRadius: 12,
+  },
+
+  nomeMarca: {
+    color: colors.white,
+    fontSize: 23,
+    fontWeight: "900",
   },
 
   titulo: {

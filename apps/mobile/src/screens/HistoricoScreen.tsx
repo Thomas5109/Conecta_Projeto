@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import MainScreenLayout from '../components/MainScreenLayout';
+import CampoGlicose from '../components/CampoGlicose';
 import ContextoRefeicaoSelector from '../components/ContextoRefeicaoSelector';
 import PressureReadingFields from '../components/PressureReadingFields';
 import SyncStatus from '../components/SyncStatus';
@@ -207,11 +208,11 @@ export default function HistoricoScreen() {
                         {acimaMeta && <View style={styles.badgeRisco}><Text style={styles.textoBadgeRisco}>Alerta de risco</Text></View>}
                         {medicao.contexto && <Text style={styles.texto}>{rotuloContexto(medicao.contexto)}</Text>}
                         <View style={[styles.linha, { marginTop: 12 }]}>
-                            <Pressable style={[styles.botaoSecundario, { flex: 1 }]} onPress={() => void abrirEdicao(medicao)} accessibilityRole="button">
-                                <Text style={styles.textoBotaoSecundario}>Editar</Text>
+                            <Pressable style={[styles.botaoAcao, { flex: 1 }]} onPress={() => void abrirEdicao(medicao)} accessibilityRole="button">
+                                <Text style={styles.textoBotaoAcao}>Editar</Text>
                             </Pressable>
-                            <Pressable style={[styles.botaoSecundario, { flex: 1, borderColor: colors.error }]} onPress={() => confirmarExclusao(medicao)} accessibilityRole="button">
-                                <Text style={styles.textoExcluir}>Excluir</Text>
+                            <Pressable style={[styles.botaoAcao, styles.botaoAcaoPerigo, { flex: 1 }]} onPress={() => confirmarExclusao(medicao)} accessibilityRole="button">
+                                <Text style={[styles.textoBotaoAcao, styles.textoBotaoAcaoPerigo]}>Excluir</Text>
                             </Pressable>
                         </View>
                     </View>
@@ -224,16 +225,15 @@ export default function HistoricoScreen() {
                         <Text style={styles.titulo}>Editar medição</Text>
                         {edicao && rascunho && <>
                             {edicao.tipo === 'Glicose' && <Text style={styles.rotulo}>Valor da glicose (mg/dL)</Text>}
-                            {edicao.tipo === 'Glicose' && <View style={{ position: 'relative', marginBottom: 20 }}>
-                                <TextInput
-                                    style={[styles.entrada, { minHeight: 112, borderColor: colors.primary, borderWidth: 3, fontSize: 50, fontWeight: '800', paddingRight: 98 }]}
+                            {edicao.tipo === 'Glicose' && (
+                                <CampoGlicose
+                                    style={{ marginBottom: 20 }}
                                     value={rascunho.valor}
                                     onChangeText={(valor) => setRascunho({ ...rascunho, valor })}
-                                    keyboardType="decimal-pad"
+                                    editable={!salvando}
                                     accessibilityLabel="Valor da glicose em miligramas por decilitro"
                                 />
-                                <Text style={{ position: 'absolute', right: 18, top: 40, color: colors.textSecondary, fontSize: 18 }}>mg/dL</Text>
-                            </View>}
+                            )}
                             {edicao.tipo === 'Pressão' && <PressureReadingFields
                                 systolic={rascunho.valor}
                                 diastolic={rascunho.pressaoDiastolica}
