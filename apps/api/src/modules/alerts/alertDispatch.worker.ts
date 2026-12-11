@@ -1,15 +1,19 @@
 // apps/api/src/modules/alerts/alertDispatch.worker.ts
 import { PrismaClient } from '@prisma/client';
 import { enviarMensagemEvolution } from '../../infrastructure/http/notifications/evolutionProvider.js';
+import { enviarMensagemTwilio } from '../../infrastructure/http/notifications/twilioProvider.js';
+
+type CanalComunicacao = 'WHATSAPP' | 'SMS';
 
 interface EnvioCapturadoRow {
   id_envio: string;
+  canal_de_comunicacao: CanalComunicacao;
   telefone: string;
   nome_contato: string;
   texto_da_notificacao: string;
 }
 
-const INTERVALO_POLLING_MS = 5_000; // Verifica a fila a cada 4 segundos
+const INTERVALO_POLLING_MS = 5_000;
 const TAMANHO_LOTE = 10;
 
 let timerPolling: NodeJS.Timeout | null = null;
@@ -23,7 +27,10 @@ async function capturarLotePendente(
       SELECT e.id_envio
       FROM envio_alerta e
       WHERE e.status_de_envio = 'PENDENTE'::status_envio_enum
-        AND e.canal_de_comunicacao = 'WHATSAPP'::canal_comunicacao_enum
+        AND e.canal_de_comunicacao IN (
+          'WHATSAPP'::canal_comunicacao_enum,
+          'SMS'::canal_comunicacao_enum
+        )
         AND e.deleted_at IS NULL
       ORDER BY e.created_at ASC
       LIMIT ${TAMANHO_LOTE}
@@ -41,10 +48,34 @@ async function capturarLotePendente(
       AND c.deleted_at IS NULL
     RETURNING
       e.id_envio,
+      e.canal_de_comunicacao,
       c.telefone,
       c.nome AS nome_contato,
       a.texto_da_notificacao;
   `;
+}
+
+async function dispararPorCanal(
+  item: EnvioCapturadoRow,
+): Promise<string | null> {
+  switch (item.canal_de_comunicacao) {
+    case 'SMS':
+      return enviarMensagemTwilio({
+        telefone: item.telefone,
+        mensagem: item.texto_da_notificacao,
+      });
+
+    case 'WHATSAPP':
+      return enviarMensagemEvolution({
+        telefone: item.telefone,
+        mensagem: item.texto_da_notificacao,
+      });
+
+    default:
+      throw new Error(
+        `Canal de comunicação não suportado: ${String(item.canal_de_comunicacao)}`,
+      );
+  }
 }
 
 async function processarCicloAlertas(prisma: PrismaClient): Promise<void> {
@@ -57,10 +88,7 @@ async function processarCicloAlertas(prisma: PrismaClient): Promise<void> {
 
     for (const item of pendentes) {
       try {
-        const idExterno = await enviarMensagemEvolution({
-          telefone: item.telefone,
-          mensagem: item.texto_da_notificacao,
-        });
+        const idExterno = await dispararPorCanal(item);
 
         await prisma.envio_alerta.update({
           where: { id_envio: item.id_envio },
@@ -72,11 +100,11 @@ async function processarCicloAlertas(prisma: PrismaClient): Promise<void> {
         });
 
         console.log(
-          `[WorkerAlertas] WhatsApp enviado para ${item.nome_contato} (envio: ${item.id_envio})`,
+          `[WorkerAlertas] ${item.canal_de_comunicacao} enviado para ${item.nome_contato} (envio: ${item.id_envio})`,
         );
       } catch (erroEnvio) {
         console.error(
-          `[WorkerAlertas] Falha ao enviar para ${item.nome_contato} (envio: ${item.id_envio}):`,
+          `[WorkerAlertas] Falha ao enviar ${item.canal_de_comunicacao} para ${item.nome_contato} (envio: ${item.id_envio}):`,
           erroEnvio,
         );
 
@@ -88,8 +116,6 @@ async function processarCicloAlertas(prisma: PrismaClient): Promise<void> {
         });
       }
     }
-
-
   } catch (erroPolling) {
     console.error('[WorkerAlertas] Erro ao consultar fila de envios:', erroPolling);
   } finally {
@@ -104,7 +130,6 @@ export function iniciarWorkerAlertas(prisma: PrismaClient): void {
     `[WorkerAlertas] Polling iniciado (intervalo: ${INTERVALO_POLLING_MS}ms)`,
   );
 
-  // Executa uma primeira verificação imediata ao subir o servidor
   void processarCicloAlertas(prisma);
 
   timerPolling = setInterval(() => {
@@ -118,4 +143,4 @@ export function pararWorkerAlertas(): void {
     timerPolling = null;
     console.log('[WorkerAlertas] Polling encerrado.');
   }
-}
+} 

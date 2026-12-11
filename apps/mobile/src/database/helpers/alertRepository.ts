@@ -2,7 +2,9 @@ import { Q, type Model } from '@nozbe/watermelondb';
 import database from '../database';
 import Alert from '../models/AlertModel';
 import AlertDispatch from '../models/AlertDispatchModel';
-import EmergencyContact from '../models/EmergencyContactModel';
+import EmergencyContact, {
+  type CanalComunicacao,
+} from '../models/EmergencyContactModel';
 import { formatarDataHoraCurta } from '../../utils/dateTime';
 import type { ResultadoReferenciaGlicose } from '../../types/glicose.types';
 
@@ -30,24 +32,35 @@ export interface PrepararAlertaParams {
   medicao: DadosMedicaoCritica;
 }
 
+function formatarNomeCurto(nomeCompleto?: string): string {
+  const partes = nomeCompleto?.trim().split(/\s+/).filter(Boolean) ?? [];
+  if (partes.length === 0) return 'Seu familiar';
+  return partes.slice(0, 2).join(' ');
+}
+
+function normalizarCanalComunicacao(canal?: string | null): CanalComunicacao {
+  const valor = String(canal ?? '').trim().toUpperCase();
+  if (valor === 'SMS' || valor === 'WHATSAPP') {
+    return valor;
+  }
+  return 'WHATSAPP';
+}
 function montarTextoNotificacao(
   nomePaciente: string | undefined,
   dataHora: Date,
   medicao: DadosMedicaoCritica,
 ): string {
-  const identificacao = nomePaciente?.trim() || 'Seu familiar/amigo';
+  const identificacao = formatarNomeCurto(nomePaciente);
   const horario = formatarDataHoraCurta(dataHora);
 
   if (medicao.tipo === 'GLICOSE') {
-    const posicao = medicao.classificacao.status === 'ABAIXO_DA_META'
-      ? 'abaixo da faixa de referência'
-      : 'acima da faixa de referência';
-    const condicao = `${posicao} (${medicao.valorMgDl} mg/dL; faixa ${medicao.classificacao.faixa})`;
+    const nivel =
+      medicao.classificacao.status === 'ABAIXO_DA_META' ? 'baixa' : 'alta';
 
-    return `ALERTA DE SAÚDE: ${identificacao} registrou glicose ${condicao} em ${horario} e precisa de ajuda.`;
+    return `ALERTA: ${identificacao} registrou glicose ${nivel} de ${medicao.valorMgDl} mg/dL, em ${horario} e precisa de ajuda.`;
   }
 
-  return `ALERTA DE SAÚDE: ${identificacao} registrou pressão arterial crítica (${medicao.sistolica}/${medicao.diastolica} mmHg, muito acima do normal) em ${horario} e precisa de ajuda.`;
+  return `ALERTA: ${identificacao} registrou pressao critica (${medicao.sistolica}/${medicao.diastolica} mmHg) em ${horario} e precisa de ajuda.`;
 }
 
 /**
@@ -84,7 +97,9 @@ export async function prepararRegistrosAlertaCritico({
     dispatchesCollection.prepareCreate((envio) => {
       envio.alertaId = alertaPreparado.id;
       envio.contatoEmergenciaId = contato.id;
-      envio.canalComunicacao = contato.canalPreferencial;
+      envio.canalComunicacao = normalizarCanalComunicacao(
+        contato.canalPreferencial,
+      );
       envio.statusEnvio = 'PENDENTE';
       envio.dataHoraEnvio = null;
       envio.dataHoraRecebimento = null;

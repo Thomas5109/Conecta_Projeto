@@ -10,6 +10,14 @@ import { lerUsuario } from '../services/storage/localData';
 import { syncData } from '../services/sync';
 import { salvarMedicaoPressao } from '../database/helpers/measurementRepository';
 import AlertaRiscoModal from '../components/AlertaRiscoModal';
+import {
+    converterNumeroEntrada,
+    normalizarEscalaPressaoMmHg,
+    validarLimitesPressao,
+} from '../utils/clinicalValidation';
+
+const LIMIAR_CRISE_SISTOLICA_MMHG = 180;
+const LIMIAR_CRISE_DIASTOLICA_MMHG = 120;
 
 export default function PressaoScreen() {
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -42,13 +50,18 @@ export default function PressaoScreen() {
 
     async function registrarNoBancoOffline(sys: number, dia: number, isCritico: boolean) {
         if (carregando) return;
+
+        const validacao = validarLimitesPressao(sys, dia);
+        if (!validacao.valido) {
+            setErro(validacao.mensagemErro);
+            return;
+        }
+
         setCarregando(true);
 
         try {
-            // 1. Aguarda apenas a gravação no WatermelonDB (poucos ms)
             await salvarMedicaoPressao(sys, dia, idCliente, isCritico, nomePaciente);
 
-            // 2. Dispara a sincronização em segundo plano sem travar a interface
             void syncData()
                 .then((ok) => {
                     if (ok && isCritico) {
@@ -59,7 +72,6 @@ export default function PressaoScreen() {
                     console.log('Sync pendente (pressão):', err);
                 });
 
-            // 3. Limpa o formulário e exibe o feedback imediatamente
             setSistolica('');
             setDiastolica('');
 
@@ -86,33 +98,50 @@ export default function PressaoScreen() {
     function processarMedicao() {
         if (carregando) return;
         setErro('');
-        let sistolicaNumero = Number(sistolica);
-        let diastolicaNumero = Number(diastolica);
 
-        if (!sistolica.trim() || !diastolica.trim() || !Number.isFinite(sistolicaNumero) || !Number.isFinite(diastolicaNumero) || sistolicaNumero <= 0 || diastolicaNumero <= 0) {
+        const sistolicaBruta = converterNumeroEntrada(sistolica);
+        const diastolicaBruta = converterNumeroEntrada(diastolica);
+
+        if (!Number.isFinite(sistolicaBruta) || !Number.isFinite(diastolicaBruta)) {
             setErro('Informe valores válidos para as pressões máxima e mínima.');
             return;
         }
 
-        if (sistolicaNumero < 30) sistolicaNumero *= 10;
-        if (diastolicaNumero < 30) diastolicaNumero *= 10;
+        const sistolicaNormalizada = normalizarEscalaPressaoMmHg(sistolicaBruta);
+        const diastolicaNormalizada = normalizarEscalaPressaoMmHg(diastolicaBruta);
 
-        // Validação Clínica Local (Regra de Negócio Offline)
-        // Crise hipertensiva: Sistólica >= 180 ou Diastólica >= 120
-        const isCritico = sistolicaNumero >= 180 || diastolicaNumero >= 120;
+        const validacao = validarLimitesPressao(sistolicaNormalizada, diastolicaNormalizada);
+        if (!validacao.valido) {
+            setErro(validacao.mensagemErro);
+            return;
+        }
+
+        const isCritico =
+            sistolicaNormalizada >= LIMIAR_CRISE_SISTOLICA_MMHG ||
+            diastolicaNormalizada >= LIMIAR_CRISE_DIASTOLICA_MMHG;
 
         if (isCritico) {
             Alert.alert(
-                "Atenção: Crise Hipertensiva",
-                `A medição de ${sistolicaNumero}/${diastolicaNumero} mmHg apresenta alto risco. Tem certeza que digitou corretamente?`,
+                'Atenção: Crise Hipertensiva',
+                `A medição de ${sistolicaNormalizada}/${diastolicaNormalizada} mmHg apresenta alto risco. Tem certeza que digitou corretamente?`,
                 [
-                    { text: "Não, vou corrigir", style: "cancel" },
-                    { text: "Sim, salvar", style: "destructive", onPress: () => void registrarNoBancoOffline(sistolicaNumero, diastolicaNumero, true) }
-                ]
+                    { text: 'Não, vou corrigir', style: 'cancel' },
+                    {
+                        text: 'Sim, salvar',
+                        style: 'destructive',
+                        onPress: () =>
+                            void registrarNoBancoOffline(
+                                sistolicaNormalizada,
+                                diastolicaNormalizada,
+                                true,
+                            ),
+                    },
+                ],
             );
-        } else {
-            void registrarNoBancoOffline(sistolicaNumero, diastolicaNumero, false);
+            return;
         }
+
+        void registrarNoBancoOffline(sistolicaNormalizada, diastolicaNormalizada, false);
     }
 
     return (
