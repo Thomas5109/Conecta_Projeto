@@ -53,6 +53,26 @@ function normalizarTextoSmsGsm7(texto: string): string {
   return `${semAcentos.slice(0, MAX_SMS_CHARS - 3).trimEnd()}...`;
 }
 
+
+const ERROS_REDE_TRANSITORIOS = new Set([
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'ECONNREFUSED',
+  'EPIPE',
+]);
+
+function ehErroDeRedeTransitorio(erro: unknown): boolean {
+  if (!erro || typeof erro !== 'object') return false;
+  const err = erro as { code?: string; cause?: { code?: string } };
+  const codigo = err.code ?? err.cause?.code;
+  return Boolean(codigo && ERROS_REDE_TRANSITORIOS.has(codigo));
+}
+
+function aguardar(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 export async function enviarMensagemTwilio({
   telefone,
   mensagem,
@@ -66,15 +86,35 @@ export async function enviarMensagemTwilio({
   const destinatario = formatarTelefoneE164(telefone);
   const corpoSms = normalizarTextoSmsGsm7(mensagem);
   const apiPublicUrl = process.env.API_PUBLIC_URL;
+  const maxTentativas = 3;
 
-  const response = await client.messages.create({
-    body: corpoSms,
-    from: twilioPhoneNumber,
-    to: destinatario,
-    ...(apiPublicUrl
-      ? { statusCallback: `${apiPublicUrl}/webhooks/twilio/status` }
-      : {}),
-  });
+  for (let tentativa = 1; tentativa <= maxTentativas; tentativa += 1) {
+    try {
+      const response = await client.messages.create({
+        body: corpoSms,
+        from: twilioPhoneNumber,
+        to: destinatario,
+        ...(apiPublicUrl
+          ? { statusCallback: `${apiPublicUrl}/webhooks/twilio/status` }
+          : {}),
+      });
 
-  return response.sid;
+      return response.sid;
+    } catch (erro) {
+      const podeTentarNovamente =
+        tentativa < maxTentativas && ehErroDeRedeTransitorio(erro);
+
+      if (!podeTentarNovamente) {
+        throw erro;
+      }
+
+      const atrasoMs = 1000 * 2 ** (tentativa - 1); // 1s na 1ª falha, 2s na 2ª falha
+      console.warn(
+        `[TwilioProvider] Falha temporária de rede/DNS (tentativa ${tentativa}/${maxTentativas}). Nova tentativa em ${atrasoMs}ms...`,
+      );
+      await aguardar(atrasoMs);
+    }
+  }
+
+  throw new Error('Falha ao enviar SMS pela Twilio após múltiplas tentativas.');
 }

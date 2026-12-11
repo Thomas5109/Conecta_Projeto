@@ -1,36 +1,92 @@
 import { useEffect, useRef } from 'react';
-import { AppState } from 'react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { syncData } from '../services/sync';
 
-export function useAutoSync() {
-    const estavaOffline = useRef(false);
+const ATRASO_RETOMADA_REDE_MS = 500;
 
-    useEffect(() => {
-        // 1. Dispara ao abrir o app (cold start)
-        void syncData().catch((err) => console.log('Sync pendente (boot):', err));
+type MotivoAutoSync = 'boot' | 'reconexao' | 'foreground' | 'background';
 
-        // 2. Dispara em tempo real quando o Wi-Fi ou dados móveis reconectam
-        const unsubscribeNetInfo = NetInfo.addEventListener((state) => {
-            const online = Boolean(state.isConnected && state.isInternetReachable !== false);
+function dispararSincronizacao(motivo: MotivoAutoSync): void {
+  void syncData(motivo).catch((erro) => {
+    console.warn(`[AUTO-SYNC] Falha ao sincronizar (${motivo}):`, erro);
+  });
+}
 
-            if (online && estavaOffline.current) {
-                void syncData().catch((err) => console.log('Sync pendente (reconexão):', err));
-            }
+function normalizarEstadoApp(estado: string | null | undefined): AppStateStatus {
+  if (
+    estado === 'active' ||
+    estado === 'background' ||
+    estado === 'inactive' ||
+    estado === 'unknown' ||
+    estado === 'extension'
+  ) {
+    return estado;
+  }
 
-            estavaOffline.current = !online;
-        });
+  return 'unknown';
+}
 
-        // 3. Dispara ao voltar para o app após minimizar ou ir às configurações
-        const subscriptionAppState = AppState.addEventListener('change', (nextState) => {
-            if (nextState === 'active' && !estavaOffline.current) {
-                void syncData().catch((err) => console.log('Sync pendente (active):', err));
-            }
-        });
+export function useAutoSync(): void {
+  const estavaDesconectadoRef = useRef<boolean | null>(null);
+  const estadoAppAnteriorRef = useRef<AppStateStatus>(
+    normalizarEstadoApp(AppState.currentState),
+  );
+  const timerRetomadaRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-        return () => {
-            unsubscribeNetInfo();
-            subscriptionAppState.remove();
-        };
-    }, []);
+  useEffect(() => {
+    // 1. Dispara ao iniciar o app (cold start)
+    dispararSincronizacao('boot');
+
+    // 2. Dispara quando a conexão física (Wi-Fi / dados móveis) é restabelecida
+    const removerListenerNetInfo = NetInfo.addEventListener((state) => {
+      const estaConectado = Boolean(state.isConnected);
+
+      if (estavaDesconectadoRef.current === null) {
+        estavaDesconectadoRef.current = !estaConectado;
+        return;
+      }
+
+      if (estaConectado && estavaDesconectadoRef.current) {
+        dispararSincronizacao('reconexao');
+      }
+
+      estavaDesconectadoRef.current = !estaConectado;
+    });
+
+    // 3. Dispara ao sair ou retornar ao primeiro plano (background/inactive -> active)
+    const assinaturaAppState = AppState.addEventListener('change', (proximoEstado) => {
+      const estadoAnterior = estadoAppAnteriorRef.current;
+      estadoAppAnteriorRef.current = proximoEstado;
+
+      const retornouAoPrimeiroPlano =
+        (estadoAnterior === 'background' || estadoAnterior === 'inactive') &&
+        proximoEstado === 'active';
+
+      if (retornouAoPrimeiroPlano) {
+        if (timerRetomadaRef.current) {
+          clearTimeout(timerRetomadaRef.current);
+        }
+
+        // Aguarda o stack de rede do SO acordar antes de validar conexão e abrir socket
+        timerRetomadaRef.current = setTimeout(() => {
+          timerRetomadaRef.current = null;
+          dispararSincronizacao('foreground');
+        }, ATRASO_RETOMADA_REDE_MS);
+        return;
+      }
+
+      if (proximoEstado === 'background') {
+        dispararSincronizacao('background');
+      }
+    });
+
+    return () => {
+      removerListenerNetInfo();
+      assinaturaAppState.remove();
+      if (timerRetomadaRef.current) {
+        clearTimeout(timerRetomadaRef.current);
+      }
+    };
+  }, []);
 }
