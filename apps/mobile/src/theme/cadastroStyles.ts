@@ -2,12 +2,16 @@ import { StyleSheet } from 'react-native';
 import { colors } from './colors';
 import { spacing } from './spacing';
 import { typography } from './typography';
+import { layout } from './layout';
 
 export const cadastroStyles = StyleSheet.create({
     container: {
         flexGrow: 1,
+        width: '100%',
+        maxWidth: layout.formMaxWidth,
+        alignSelf: 'center',
         justifyContent: 'flex-start',
-        paddingHorizontal: 20,
+        paddingHorizontal: layout.screenHorizontal,
         paddingVertical: 24,
         backgroundColor: colors.background,
     },

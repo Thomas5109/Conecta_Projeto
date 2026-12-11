@@ -132,11 +132,11 @@ export default function ConfiguracoesScreen() {
             </View>
             <Text style={styles.tituloSecao}>Contatos de emergência</Text>
             <Text style={styles.texto}>Cadastre pessoas para encontrar e chamar quando precisar.</Text>
-            <Pressable style={styles.botaoSecundario} onPress={() => navigation.navigate('Contatos')} accessibilityRole="button">
-                <Text style={styles.textoBotaoSecundario}>Gerenciar contatos de emergência</Text>
+            <Pressable style={[styles.botaoAcao, { marginTop: 8 }]} onPress={() => navigation.navigate('Contatos')} accessibilityRole="button">
+                <Text style={styles.textoBotaoAcao}>Gerenciar contatos de emergência</Text>
             </Pressable>
-            <Pressable style={[styles.botaoSecundario, { borderColor: '#B42318' }]} onPress={confirmarSaida} accessibilityRole="button">
-                <Text style={styles.textoExcluir}>Sair da conta</Text>
+            <Pressable style={[styles.botaoAcao, styles.botaoAcaoPerigo, { marginTop: 8 }]} onPress={confirmarSaida} accessibilityRole="button">
+                <Text style={[styles.textoBotaoAcao, styles.textoBotaoAcaoPerigo]}>Sair da conta</Text>
             </Pressable>
         </MainScreenLayout>
     );

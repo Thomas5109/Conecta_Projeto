@@ -4,6 +4,7 @@ import type { RootStackParamList } from '../types/navigation.types';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
     ActivityIndicator,
+    Image,
     KeyboardAvoidingView,
     Platform,
     Pressable,
@@ -37,7 +38,14 @@ export default function LoginScreen() {
                     keyboardShouldPersistTaps="handled"
                 >
                     <View style={styles.cabecalho}>
-                        <Text style={styles.titulo}>Bem-vindo!</Text>
+                        <View style={styles.marca}>
+                            <Image
+                                source={require('../../assets/icon.png')}
+                                style={styles.logo}
+                                accessibilityLabel="Logo Alerta Saúde"
+                            />
+                            <Text style={styles.titulo}>Bem-vindo!</Text>
+                        </View>
                         <Text style={styles.subtitulo}>
                             Entre na sua conta para continuar.
                         </Text>

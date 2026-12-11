@@ -213,7 +213,7 @@ export default function ContatosScreen() {
         })}
       </View>
 
-      <Text style={[styles.rotulo, { marginTop: 20 }]}>Canal de alerta preferencial</Text>
+      <Text style={[styles.rotulo, { marginTop: 20 }]}>Canal de alerta</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {OPCOES_CANAL.map((opcao) => {
           const selecionado = canalPreferencial === opcao.valor;
@@ -278,17 +278,18 @@ export default function ContatosScreen() {
             </Text>
             <View style={styles.linha}>
               <Pressable
-                style={styles.botaoSecundario}
+                style={[styles.botaoAcao, { flex: 1 }]}
                 onPress={() => void ligar(contato.telefone)}
                 accessibilityRole="button"
               >
-                <Text style={styles.textoBotaoSecundario}>Ligar</Text>
+                <Text style={styles.textoBotaoAcao}>Ligar</Text>
               </Pressable>
               <Pressable
+                style={[styles.botaoAcao, styles.botaoAcaoPerigo, { flex: 1 }]}
                 onPress={() => confirmarRemocao(contato)}
                 accessibilityRole="button"
               >
-                <Text style={styles.textoExcluir}>Remover</Text>
+                <Text style={[styles.textoBotaoAcao, styles.textoBotaoAcaoPerigo]}>Remover</Text>
               </Pressable>
             </View>
           </View>

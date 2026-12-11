@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native';
 import { colors } from './colors';
+import { layout } from './layout';
 import { spacing } from './spacing';
 import { typography } from './typography';
 
@@ -10,7 +11,10 @@ export const localDataStyles = StyleSheet.create({
     },
     conteudo: {
         flexGrow: 1,
-        paddingHorizontal: 20,
+        width: '100%',
+        maxWidth: layout.contentMaxWidth,
+        alignSelf: 'center',
+        paddingHorizontal: layout.screenHorizontal,
         paddingTop: 22,
         paddingBottom: 28,
     },
@@ -164,6 +168,29 @@ export const localDataStyles = StyleSheet.create({
         fontSize: 17,
         fontWeight: '700',
         marginBottom: spacing.sm,
+    },
+    botaoAcao: {
+        minHeight: 60,
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.sm,
+        borderRadius: 18,
+        borderWidth: 2,
+        borderColor: colors.primary,
+        backgroundColor: colors.surface,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    botaoAcaoPerigo: {
+        borderColor: colors.error,
+    },
+    textoBotaoAcao: {
+        color: colors.primary,
+        fontSize: 16,
+        fontWeight: '800',
+        textAlign: 'center',
+    },
+    textoBotaoAcaoPerigo: {
+        color: colors.error,
     },
     botao: {
         minHeight: 74,

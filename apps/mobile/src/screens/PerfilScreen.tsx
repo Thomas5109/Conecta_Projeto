@@ -41,8 +41,8 @@ export default function PerfilScreen() {
             <Text style={styles.texto}>{usuario?.email || 'Não informado'}</Text>
             <Text style={styles.rotulo}>Tipo de conta</Text>
             <Text style={styles.texto}>{usuario?.tipoUsuario || 'Não informado'}</Text>
-            <Pressable style={styles.botao} onPress={sair} accessibilityRole="button">
-                <Text style={styles.textoBotao}>Sair da conta neste aparelho</Text>
+            <Pressable style={[styles.botaoAcao, styles.botaoAcaoPerigo, { marginTop: 16 }]} onPress={sair} accessibilityRole="button">
+                <Text style={[styles.textoBotaoAcao, styles.textoBotaoAcaoPerigo]}>Sair da conta neste aparelho</Text>
             </Pressable>
         </MainScreenLayout>
     );
