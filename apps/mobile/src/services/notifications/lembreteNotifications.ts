@@ -5,7 +5,6 @@ const CANAL_LEMBRETES_ID = 'lembretes-diarios';
 
 Notifications.setNotificationHandler({
     handleNotification: async () => ({
-        shouldShowAlert: true,
         shouldPlaySound: true,
         shouldSetBadge: false,
         shouldShowBanner: true,

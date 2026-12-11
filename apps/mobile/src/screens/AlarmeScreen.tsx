@@ -227,7 +227,8 @@ export default function AlarmeScreen() {
                     value={horarioRelogio}
                     display="clock"
                     is24Hour
-                    onChange={alterarRelogio}
+                    onValueChange={alterarRelogio}
+                    onDismiss={() => setRelogioAberto(false)}
                 />
             )}
 
@@ -246,7 +247,7 @@ export default function AlarmeScreen() {
                             display="spinner"
                             locale="pt_BR"
                             is24Hour
-                            onChange={alterarRelogio}
+                            onValueChange={alterarRelogio}
                         />
                         <View style={styles.linha}>
                             <Pressable style={styles.botaoSecundario} onPress={() => setRelogioAberto(false)} accessibilityRole="button">
