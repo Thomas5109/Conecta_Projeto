@@ -11,6 +11,10 @@ import { localDataStyles as styles } from '../theme/localDataStyles';
 import { colors } from '../theme/colors';
 import { salvarMedicaoGlicose } from '../database/helpers/measurementRepository';
 import { classificarGlicose, PERFIS_REFERENCIA_GLICOSE } from '../utils/glicoseReference';
+import {
+    converterNumeroEntrada,
+    validarLimitesGlicose,
+} from '../utils/clinicalValidation';
 import type {
     ContextoGlicose,
     PerfilReferenciaGlicose,
@@ -30,7 +34,9 @@ interface EstadoAvisoRisco {
     sincronizado: boolean;
 }
 
-function avaliarRiscoGlicose(classificacao: ResultadoReferenciaGlicose): { isCritico: boolean; motivo: string } {
+function avaliarRiscoGlicose(
+    classificacao: ResultadoReferenciaGlicose,
+): { isCritico: boolean; motivo: string } {
     if (classificacao.status === 'ABAIXO_DA_META') {
         return {
             isCritico: true,
@@ -102,9 +108,9 @@ export default function GlicoseScreen() {
         }
     }
 
-    const numeroAtual = valor.trim() ? Number(valor.replace(',', '.')) : NaN;
+    const numeroAtual = converterNumeroEntrada(valor);
     const resultadoAtual =
-        Number.isFinite(numeroAtual) && numeroAtual > 0 && perfil && contexto
+        validarLimitesGlicose(numeroAtual).valido && perfil && contexto
             ? classificarGlicose(numeroAtual, perfil, contexto)
             : null;
 
@@ -116,10 +122,16 @@ export default function GlicoseScreen() {
         risco: { isCritico: boolean; motivo: string },
     ) {
         if (carregando) return;
+
+        const validacao = validarLimitesGlicose(numero);
+        if (!validacao.valido) {
+            setErro(validacao.mensagemErro);
+            return;
+        }
+
         setCarregando(true);
 
         try {
-            // 1. Aguarda apenas a gravação no WatermelonDB (poucos ms)
             await salvarMedicaoGlicose(
                 numero,
                 idCliente,
@@ -130,7 +142,6 @@ export default function GlicoseScreen() {
                 nomePaciente,
             );
 
-            // 2. Dispara a sincronização em segundo plano sem travar a interface
             void syncData()
                 .then((ok) => {
                     if (ok && risco.isCritico) {
@@ -141,7 +152,6 @@ export default function GlicoseScreen() {
                     console.log('Sync pendente (glicose):', err);
                 });
 
-            // 3. Limpa o formulário e exibe o feedback imediatamente
             setValor('');
             setContexto('JEJUM');
 
@@ -169,15 +179,19 @@ export default function GlicoseScreen() {
     function processarMedicao() {
         if (carregando) return;
         setErro('');
-        const numero = Number(valor.replace(',', '.'));
-        if (!valor.trim() || !Number.isFinite(numero) || numero <= 0) {
-            setErro('Informe um valor de glicose válido.');
+
+        const numero = converterNumeroEntrada(valor);
+        const validacao = validarLimitesGlicose(numero);
+        if (!validacao.valido) {
+            setErro(validacao.mensagemErro);
             return;
         }
+
         if (!perfil) {
             setErro('Selecione seu perfil de referência.');
             return;
         }
+
         const classificacao = classificarGlicose(numero, perfil, contexto);
         const risco = avaliarRiscoGlicose(classificacao);
 
