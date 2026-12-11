@@ -15,11 +15,11 @@ Notifications.setNotificationHandler({
 
 export async function solicitarPermissaoNotificacoes(): Promise<boolean> {
     if (Platform.OS === 'android') {
+        // Omitir "sound" faz o Android usar o som padrão do sistema automaticamente
         await Notifications.setNotificationChannelAsync(CANAL_LEMBRETES_ID, {
             name: 'Lembretes e Alarmes',
             importance: Notifications.AndroidImportance.MAX,
             vibrationPattern: [0, 250, 250, 250],
-            sound: 'default',
         });
     }
 
@@ -47,7 +47,7 @@ export async function agendarNotificacaoDiaria(
         content: {
             title: 'Lembrete',
             body: titulo,
-            sound: 'default',
+            sound: true,
         },
         trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DAILY,
