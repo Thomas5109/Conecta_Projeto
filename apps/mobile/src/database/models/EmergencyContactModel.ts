@@ -10,7 +10,7 @@ export type ParentescoContato =
   | 'CUIDADOR_A'
   | 'OUTRO';
 
-export type CanalComunicacao = 'WHATSAPP' | 'SMS' | 'EMAIL' | 'LIGACAO';
+export type CanalComunicacao = 'WHATSAPP' | 'SMS' | 'LIGACAO';
 
 export type StatusContato = 'ATIVO' | 'INATIVO' | 'BLOQUEADO';
 
@@ -25,9 +25,9 @@ export const OPCOES_PARENTESCO: { valor: ParentescoContato; rotulo: string }[] =
 ];
 
 export const OPCOES_CANAL: { valor: CanalComunicacao; rotulo: string }[] = [
-  { valor: 'WHATSAPP', rotulo: 'WhatsApp' },
+  //{ valor: 'WHATSAPP', rotulo: 'WhatsApp' },
   { valor: 'SMS', rotulo: 'SMS' },
-  { valor: 'LIGACAO', rotulo: 'Ligação' },
+ // { valor: 'LIGACAO', rotulo: 'Ligação' },
 ];
 
 export default class EmergencyContact extends Model {
