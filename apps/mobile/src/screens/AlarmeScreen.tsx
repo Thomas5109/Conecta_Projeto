@@ -1,12 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Keyboard, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import MainScreenLayout from '../components/MainScreenLayout';
 import { formatarHorario, horarioParaDate, normalizarHorario } from '../utils/dateTime';
 import { listarLembretes, salvarLembretes } from '../services/storage/localData';
+import {
+    agendarNotificacaoDiaria,
+    cancelarNotificacaoAgendada,
+    solicitarPermissaoNotificacoes,
+} from '../services/notifications/lembreteNotifications';
 import { localDataStyles as styles } from '../theme/localDataStyles';
 import { colors } from '../theme/colors';
 import type { LembreteLocal } from '../types/localData.types';
+
+const LIMITE_HORA = 23;
+const LIMITE_MINUTOS = 59;
+
+function normalizarCampoNumerico(valor: string, limite: number): string | null {
+    const digitos = valor.replace(/\D/g, '').slice(0, 2);
+    if (!digitos) return null;
+
+    const numero = Number(digitos);
+    return numero <= limite ? String(numero).padStart(2, '0') : null;
+}
 
 export default function AlarmeScreen() {
     const [titulo, setTitulo] = useState('');
@@ -18,14 +34,8 @@ export default function AlarmeScreen() {
     const [salvando, setSalvando] = useState(false);
     const [relogioAberto, setRelogioAberto] = useState(false);
     const [horarioRelogio, setHorarioRelogio] = useState(new Date());
-    let campoMinutos: { focus: () => void } | null = null;
 
-    function normalizarCampo(valor: string, limite: number): string | null {
-        const digitos = valor.replace(/\D/g, '').slice(0, 2);
-        if (!digitos) return null;
-        const numero = Number(digitos);
-        return numero <= limite ? String(numero).padStart(2, '0') : null;
-    }
+    const campoMinutosRef = useRef<ComponentRef<typeof TextInput>>(null);
 
     function abrirRelogio() {
         const horarioAtual = hora && minutos ? horarioParaDate(`${hora}:${minutos}`) : null;
@@ -34,8 +44,7 @@ export default function AlarmeScreen() {
     }
 
     function aplicarHorarioRelogio(data: Date) {
-        const horarioFormatado = formatarHorario(data);
-        const [horaFormatada, minutosFormatados] = horarioFormatado.split(':');
+        const [horaFormatada, minutosFormatados] = formatarHorario(data).split(':');
         setHora(horaFormatada);
         setMinutos(minutosFormatados);
         setErro('');
@@ -53,6 +62,9 @@ export default function AlarmeScreen() {
 
     useEffect(() => {
         let ativo = true;
+
+        void solicitarPermissaoNotificacoes();
+
         void listarLembretes()
             .then((dados) => {
                 if (ativo) setLembretes(dados);
@@ -60,55 +72,68 @@ export default function AlarmeScreen() {
             .catch(() => {
                 if (ativo) setErro('Não foi possível carregar os lembretes.');
             });
+
         return () => {
             ativo = false;
         };
     }, []);
 
-    async function adicionar() {
+    async function adicionarLembrete() {
         if (salvando) return;
         Keyboard.dismiss();
         setErro('');
         setMensagem('');
-        const horaNormalizada = normalizarCampo(hora, 23);
-        const minutosNormalizados = normalizarCampo(minutos, 59);
-        const horarioNormalizado = horaNormalizada && minutosNormalizados
-            ? normalizarHorario(`${horaNormalizada}:${minutosNormalizados}`)
-            : null;
-        if (!titulo.trim() || !horarioNormalizado) {
+
+        const horaNormalizada = normalizarCampoNumerico(hora, LIMITE_HORA);
+        const minutosNormalizados = normalizarCampoNumerico(minutos, LIMITE_MINUTOS);
+        const horarioNormalizado =
+            horaNormalizada && minutosNormalizados
+                ? normalizarHorario(`${horaNormalizada}:${minutosNormalizados}`)
+                : null;
+
+        const tituloLimpo = titulo.trim();
+        if (!tituloLimpo || !horarioNormalizado) {
             setErro('Informe uma descrição e uma hora válida: horas de 00 a 23 e minutos de 00 a 59.');
             return;
         }
 
-        const atualizados = [
-            ...lembretes,
-            {
-                id: Date.now().toString(),
-                titulo: titulo.trim(),
-                horario: horarioNormalizado,
-            },
-        ];
-
         setSalvando(true);
         try {
-            await salvarLembretes(atualizados);
-            setLembretes(atualizados);
+            const notificationId = await agendarNotificacaoDiaria(tituloLimpo, horarioNormalizado);
+
+            if (!notificationId) {
+                setErro('Permissão de notificação negada. Ative as notificações nas configurações do aparelho.');
+                return;
+            }
+
+            const novoLembrete: LembreteLocal = {
+                id: Date.now().toString(),
+                titulo: tituloLimpo,
+                horario: horarioNormalizado,
+                notificationId,
+            };
+
+            const lembretesAtualizados = [...lembretes, novoLembrete];
+            await salvarLembretes(lembretesAtualizados);
+
+            setLembretes(lembretesAtualizados);
             setTitulo('');
             setHora('');
             setMinutos('');
-            setMensagem('Lembrete salvo neste aparelho.');
+            setMensagem(`Lembrete salvo e agendado para ${horarioNormalizado}.`);
         } catch {
-            setErro('Não foi possível salvar o lembrete.');
+            setErro('Não foi possível salvar e agendar o lembrete.');
         } finally {
             setSalvando(false);
         }
     }
 
-    async function remover(id: string) {
-        const atualizados = lembretes.filter((lembrete) => lembrete.id !== id);
+    async function removerLembrete(lembreteAlvo: LembreteLocal) {
+        const lembretesAtualizados = lembretes.filter((item) => item.id !== lembreteAlvo.id);
         try {
-            await salvarLembretes(atualizados);
-            setLembretes(atualizados);
+            await cancelarNotificacaoAgendada(lembreteAlvo.notificationId);
+            await salvarLembretes(lembretesAtualizados);
+            setLembretes(lembretesAtualizados);
         } catch {
             Alert.alert('Erro', 'Não foi possível remover o lembrete.');
         }
@@ -127,6 +152,7 @@ export default function AlarmeScreen() {
                 value={titulo}
                 onChangeText={setTitulo}
             />
+
             <Text style={styles.rotulo}>Horário (24 horas)</Text>
             <View style={[styles.linha, { justifyContent: 'flex-start', alignItems: 'flex-end', gap: 8 }]}>
                 <View style={{ flex: 1 }}>
@@ -135,25 +161,33 @@ export default function AlarmeScreen() {
                         style={[styles.entrada, { fontSize: 22, textAlign: 'center', letterSpacing: 2 }]}
                         value={hora}
                         onChangeText={(valor) => setHora(valor.replace(/\D/g, '').slice(0, 2))}
-                        onBlur={() => { const valor = normalizarCampo(hora, 23); if (valor) setHora(valor); }}
+                        onBlur={() => {
+                            const valor = normalizarCampoNumerico(hora, LIMITE_HORA);
+                            if (valor) setHora(valor);
+                        }}
                         keyboardType="number-pad"
                         maxLength={2}
                         placeholder="HH"
                         placeholderTextColor={colors.placeholder}
                         returnKeyType="next"
                         blurOnSubmit={false}
-                        onSubmitEditing={() => campoMinutos?.focus()}
+                        onSubmitEditing={() => campoMinutosRef.current?.focus()}
                         accessibilityLabel="Hora do lembrete, de 00 a 23"
                     />
                 </View>
+
                 <View style={{ flex: 1 }}>
                     <Text style={styles.telefoneSubLabel}>Minutos</Text>
                     <TextInput
-                        ref={(campo) => { campoMinutos = campo; }}
+                    
+                        ref={campoMinutosRef}
                         style={[styles.entrada, { fontSize: 22, textAlign: 'center', letterSpacing: 2 }]}
                         value={minutos}
                         onChangeText={(valor) => setMinutos(valor.replace(/\D/g, '').slice(0, 2))}
-                        onBlur={() => { const valor = normalizarCampo(minutos, 59); if (valor) setMinutos(valor); }}
+                        onBlur={() => {
+                            const valor = normalizarCampoNumerico(minutos, LIMITE_MINUTOS);
+                            if (valor) setMinutos(valor);
+                        }}
                         keyboardType="number-pad"
                         maxLength={2}
                         placeholder="MM"
@@ -163,8 +197,22 @@ export default function AlarmeScreen() {
                         accessibilityLabel="Minutos do lembrete, de 00 a 59"
                     />
                 </View>
+
                 <Pressable
-                    style={[styles.botaoSecundario, { width: 64, height: 64, minHeight: 64, borderRadius: 20, borderWidth: 2.5, marginTop: 0, paddingHorizontal: 0, alignItems: 'center', justifyContent: 'center' }]}
+                    style={[
+                        styles.botaoSecundario,
+                        {
+                            width: 64,
+                            height: 64,
+                            minHeight: 64,
+                            borderRadius: 20,
+                            borderWidth: 2.5,
+                            marginTop: 0,
+                            paddingHorizontal: 0,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                        },
+                    ]}
                     onPress={abrirRelogio}
                     accessibilityRole="button"
                     accessibilityLabel="Escolher horário usando o relógio"
@@ -172,16 +220,17 @@ export default function AlarmeScreen() {
                     <Text style={{ fontSize: 23 }}>🕒</Text>
                 </Pressable>
             </View>
+
             {relogioAberto && Platform.OS === 'android' && (
                 <DateTimePicker
                     mode="time"
                     value={horarioRelogio}
                     display="clock"
                     is24Hour
-                    onValueChange={alterarRelogio}
-                    onDismiss={() => setRelogioAberto(false)}
+                    onChange={alterarRelogio}
                 />
             )}
+
             <Modal
                 visible={relogioAberto && Platform.OS === 'ios'}
                 transparent
@@ -197,7 +246,7 @@ export default function AlarmeScreen() {
                             display="spinner"
                             locale="pt_BR"
                             is24Hour
-                            onValueChange={alterarRelogio}
+                            onChange={alterarRelogio}
                         />
                         <View style={styles.linha}>
                             <Pressable style={styles.botaoSecundario} onPress={() => setRelogioAberto(false)} accessibilityRole="button">
@@ -210,9 +259,16 @@ export default function AlarmeScreen() {
                     </View>
                 </View>
             </Modal>
+
             {erro !== '' && <Text style={styles.erro} accessibilityRole="alert">{erro}</Text>}
             {mensagem !== '' && <Text style={styles.texto}>{mensagem}</Text>}
-            <Pressable style={[styles.botao, salvando && { opacity: 0.7 }]} onPress={() => void adicionar()} disabled={salvando} accessibilityRole="button">
+
+            <Pressable
+                style={[styles.botao, salvando && { opacity: 0.7 }]}
+                onPress={() => void adicionarLembrete()}
+                disabled={salvando}
+                accessibilityRole="button"
+            >
                 <Text style={styles.textoBotao}>{salvando ? 'Salvando…' : 'Salvar lembrete'}</Text>
             </Pressable>
 
@@ -227,9 +283,11 @@ export default function AlarmeScreen() {
                             <Text style={[styles.texto, { marginTop: 3 }]}>Horário</Text>
                         </View>
                         <View style={{ alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13, paddingVertical: 10, borderRadius: 17, backgroundColor: colors.primarySoft }}>
-                            <Text style={{ color: colors.primary, fontSize: 19, fontWeight: '900' }}>{normalizarHorario(lembrete.horario) ?? lembrete.horario}</Text>
+                            <Text style={{ color: colors.primary, fontSize: 19, fontWeight: '900' }}>
+                                {normalizarHorario(lembrete.horario) ?? lembrete.horario}
+                            </Text>
                         </View>
-                        <Pressable onPress={() => void remover(lembrete.id)} accessibilityRole="button">
+                        <Pressable onPress={() => void removerLembrete(lembrete)} accessibilityRole="button">
                             <Text style={styles.textoExcluir}>Excluir</Text>
                         </Pressable>
                     </View>

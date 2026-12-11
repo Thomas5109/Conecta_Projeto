@@ -20,6 +20,7 @@ export interface LembreteLocal {
     id: string;
     titulo: string;
     horario: string;
+    notificationId?: string;
 }
 
 export interface ContatoLocal {
