@@ -1,4 +1,4 @@
-import { Q } from '@nozbe/watermelondb';
+import { Q, type Model } from '@nozbe/watermelondb';
 import database from '../database';
 import { syncData } from '../../services/sync';
 import EmergencyContact, {
@@ -102,12 +102,32 @@ export async function atualizarContatoEmergencia(
   return contatoAtualizado;
 }
 
+async function prepararExclusaoDisparosOrfaosContato(
+  contato: EmergencyContact,
+): Promise<readonly Model[]> {
+  if (contato.syncStatus !== 'created') {
+    return [];
+  }
+
+  const alertDispatchesCollection = database.get('alert_dispatches');
+  const disparosOrfaos = await alertDispatchesCollection
+    .query(Q.where('contato_emergencia_id', contato.id))
+    .fetch();
+
+  return disparosOrfaos.map((disparo) => disparo.prepareMarkAsDeleted());
+}
+
 export async function removerContatoEmergencia(id: string): Promise<void> {
   const collection = database.get<EmergencyContact>('emergency_contacts');
 
   await database.write(async () => {
     const contato = await collection.find(id);
-    await contato.markAsDeleted();
+    const operacoesDisparosOrfaos = await prepararExclusaoDisparosOrfaosContato(contato);
+
+    await database.batch(
+      ...operacoesDisparosOrfaos,
+      contato.prepareMarkAsDeleted(),
+    );
   });
 
   // Dispara a sincronização imediatamente em segundo plano (fora do database.write)

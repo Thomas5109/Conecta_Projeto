@@ -1,4 +1,4 @@
-import { Q } from '@nozbe/watermelondb';
+import { Q, type Model } from '@nozbe/watermelondb';
 import database from '../database';
 import Measurement from '../models/MeasurementModel';
 import { construirFhirGlicose, construirFhirPressao } from './fhirBuilder';
@@ -259,10 +259,40 @@ export async function atualizarMedicao(id: string, dados: DadosEdicaoMedicao): P
     });
 }
 
+async function prepararExclusaoAlertasVinculados(
+    eventoMedicaoId: string,
+): Promise<readonly Model[]> {
+    const alertsCollection = database.get('alerts');
+    const alertDispatchesCollection = database.get('alert_dispatches');
+
+    const alertasVinculados = await alertsCollection
+        .query(Q.where('evento_medicao_id', eventoMedicaoId))
+        .fetch();
+
+    if (alertasVinculados.length === 0) {
+        return [];
+    }
+
+    const idsAlertas = alertasVinculados.map((alerta) => alerta.id);
+    const disparosVinculados = await alertDispatchesCollection
+        .query(Q.where('alerta_id', Q.oneOf(idsAlertas)))
+        .fetch();
+
+    return [
+        ...disparosVinculados.map((disparo) => disparo.prepareMarkAsDeleted()),
+        ...alertasVinculados.map((alerta) => alerta.prepareMarkAsDeleted()),
+    ];
+}
+
 export async function excluirMedicao(id: string): Promise<void> {
     await database.write(async () => {
         const registro = await collection.find(id);
-        await registro.markAsDeleted();
+        const operacoesFilhos = await prepararExclusaoAlertasVinculados(id);
+
+        await database.batch(
+            ...operacoesFilhos,
+            registro.prepareMarkAsDeleted(),
+        );
     });
 
     // Dispara a sincronização imediatamente em segundo plano (fora do database.write)

@@ -2,40 +2,89 @@ import { PrismaClient, Prisma } from '@prisma/client';
 
 type CanalComunicacao = 'WHATSAPP' | 'SMS';
 type StatusContato = 'ATIVO' | 'INATIVO';
+type ParentescoContato = Prisma.contato_de_emergenciaUncheckedCreateInput['parentesco'];
+
+export type EstrategiaAlertaOrfao = 'descartar' | 'rejeitar';
+
+export interface SyncEventoMedicaoRef {
+  readonly id_evento_medicao?: string;
+  readonly id?: string;
+}
 
 export interface SyncContatoPayload {
-  id: string;
-  cliente_id: string;
-  nome: string;
-  telefone: string;
-  parentesco: string;
-  canal_preferencial?: string | null;
-  status?: string | null;
+  readonly id: string;
+  readonly cliente_id: string;
+  readonly nome: string;
+  readonly telefone: string;
+  readonly parentesco: string;
+  readonly canal_preferencial?: string | null;
+  readonly status?: string | null;
+}
+
+export interface SyncAlertaCriadoPayload {
+  readonly id: string;
+  readonly evento_medicao_id: string;
+  readonly texto_notificacao: string;
+  readonly data_hora_geracao: number;
+}
+
+export interface SyncDisparoCriadoPayload {
+  readonly id: string;
+  readonly alerta_id: string;
+  readonly contato_emergencia_id: string;
+  readonly canal_comunicacao?: string | null;
+  readonly status_envio?: string | null;
 }
 
 export interface SyncContatosAlertasPayload {
-  emergency_contacts?: {
-    created?: SyncContatoPayload[];
-    updated?: SyncContatoPayload[];
-    deleted?: string[];
+  readonly evento_medicao?: {
+    readonly created?: readonly SyncEventoMedicaoRef[];
+    readonly deleted?: readonly string[];
   };
-  alerts?: {
-    created?: Array<{
-      id: string;
-      evento_medicao_id: string;
-      texto_notificacao: string;
-      data_hora_geracao: number;
-    }>;
+  readonly emergency_contacts?: {
+    readonly created?: readonly SyncContatoPayload[];
+    readonly updated?: readonly SyncContatoPayload[];
+    readonly deleted?: readonly string[];
   };
-  alert_dispatches?: {
-    created?: Array<{
-      id: string;
-      alerta_id: string;
-      contato_emergencia_id: string;
-      canal_comunicacao?: string | null;
-      status_envio?: string | null;
-    }>;
+  readonly alerts?: {
+    readonly created?: readonly SyncAlertaCriadoPayload[];
   };
+  readonly alert_dispatches?: {
+    readonly created?: readonly SyncDisparoCriadoPayload[];
+  };
+}
+
+export interface OpcoesSyncAlertas {
+  readonly idsEventosCriadosNoLote?: Iterable<string>;
+  readonly estrategiaOrfaos?: EstrategiaAlertaOrfao;
+}
+
+export interface DetalheErroValidacaoSync {
+  readonly field: string;
+  readonly message: string;
+  readonly code: string;
+}
+
+export class ErroValidacaoSyncAlerta extends Error {
+  readonly statusCode = 422;
+  readonly code = 'validation_error';
+  readonly details: readonly DetalheErroValidacaoSync[];
+
+  constructor(mensagem: string, details: readonly DetalheErroValidacaoSync[]) {
+    super(mensagem);
+    this.name = 'ErroValidacaoSyncAlerta';
+    this.details = details;
+  }
+
+  toResponseBody() {
+    return {
+      error: {
+        code: this.code,
+        message: this.message,
+        details: this.details,
+      },
+    };
+  }
 }
 
 function normalizarCanalComunicacao(canal?: string | null): CanalComunicacao {
@@ -52,42 +101,187 @@ function normalizarStatusContato(status?: string | null): StatusContato {
   return 'ATIVO';
 }
 
-export function montarOperacoesSyncAlertas(
+function extrairIdsEventosCriadosNoLote(
+  changes: SyncContatosAlertasPayload,
+  idsExtras?: Iterable<string>,
+): Set<string> {
+  const idsExcluidosNoLote = new Set(
+    (changes.evento_medicao?.deleted ?? []).map(String),
+  );
+  const idsCriados = new Set<string>();
+
+  for (const evento of changes.evento_medicao?.created ?? []) {
+    const id = String(evento.id_evento_medicao ?? evento.id ?? '').trim();
+    if (id && !idsExcluidosNoLote.has(id)) {
+      idsCriados.add(id);
+    }
+  }
+
+  if (idsExtras) {
+    for (const idExtra of idsExtras) {
+      const id = String(idExtra).trim();
+      if (id && !idsExcluidosNoLote.has(id)) {
+        idsCriados.add(id);
+      }
+    }
+  }
+
+  return idsCriados;
+}
+
+async function resolverIdsEventosMedicaoValidos(
+  prisma: PrismaClient,
+  alertasCriados: readonly SyncAlertaCriadoPayload[],
+  idsCriadosNoLote: ReadonlySet<string>,
+  idCliente?: string,
+): Promise<Set<string>> {
+  const idsValidos = new Set<string>(idsCriadosNoLote);
+  const idsParaConsultarNoBanco = Array.from(
+    new Set(
+      alertasCriados
+        .map((alerta) => String(alerta.evento_medicao_id).trim())
+        .filter((id) => id.length > 0 && !idsValidos.has(id)),
+    ),
+  );
+
+  if (idsParaConsultarNoBanco.length === 0) {
+    return idsValidos;
+  }
+
+  const eventosExistentes = await prisma.eventoMedicao.findMany({
+    where: {
+      id_evento_medicao: { in: idsParaConsultarNoBanco },
+      deleted_at: null,
+      ...(idCliente ? { id_cliente: idCliente } : {}),
+    },
+    select: { id_evento_medicao: true },
+  });
+
+  for (const evento of eventosExistentes) {
+    idsValidos.add(evento.id_evento_medicao);
+  }
+
+  return idsValidos;
+}
+
+function filtrarAlertasComEventoValido(
+  alertasCriados: readonly SyncAlertaCriadoPayload[],
+  idsEventosValidos: ReadonlySet<string>,
+  estrategiaOrfaos: EstrategiaAlertaOrfao,
+): SyncAlertaCriadoPayload[] {
+  const alertasValidos: SyncAlertaCriadoPayload[] = [];
+  const alertasOrfaos: SyncAlertaCriadoPayload[] = [];
+
+  for (const alerta of alertasCriados) {
+    if (idsEventosValidos.has(String(alerta.evento_medicao_id).trim())) {
+      alertasValidos.push(alerta);
+    } else {
+      alertasOrfaos.push(alerta);
+    }
+  }
+
+  if (alertasOrfaos.length === 0) {
+    return alertasValidos;
+  }
+
+  if (estrategiaOrfaos === 'rejeitar') {
+    const details: DetalheErroValidacaoSync[] = alertasOrfaos.map((alerta) => ({
+      field: 'changes.alerts.created.evento_medicao_id',
+      message: `O evento de medição pai (${alerta.evento_medicao_id}) não existe ou foi removido.`,
+      code: 'parent_measurement_not_found',
+    }));
+
+    throw new ErroValidacaoSyncAlerta(
+      'Não foi possível sincronizar alertas vinculados a medições inexistentes.',
+      details,
+    );
+  }
+
+  console.warn(
+    '[SYNC-ALERTS] Descartando alertas órfãos cujo evento_medicao_id não existe:',
+    alertasOrfaos.map((a) => ({
+      id_alerta: a.id,
+      evento_medicao_id: a.evento_medicao_id,
+    })),
+  );
+
+  return alertasValidos;
+}
+
+async function resolverIdsAlertasValidos(
+  prisma: PrismaClient,
+  enviosCriados: readonly SyncDisparoCriadoPayload[],
+  alertasValidosNoLote: readonly SyncAlertaCriadoPayload[],
+): Promise<Set<string>> {
+  const idsAlertasValidos = new Set(
+    alertasValidosNoLote.map((alerta) => String(alerta.id).trim()),
+  );
+
+  const idsParaConsultarNoBanco = Array.from(
+    new Set(
+      enviosCriados
+        .map((envio) => String(envio.alerta_id).trim())
+        .filter((id) => id.length > 0 && !idsAlertasValidos.has(id)),
+    ),
+  );
+
+  if (idsParaConsultarNoBanco.length === 0) {
+    return idsAlertasValidos;
+  }
+
+  const alertasExistentes = await prisma.alerta_medicao.findMany({
+    where: {
+      id_alerta: { in: idsParaConsultarNoBanco },
+    },
+    select: { id_alerta: true },
+  });
+
+  for (const alerta of alertasExistentes) {
+    idsAlertasValidos.add(alerta.id_alerta);
+  }
+
+  return idsAlertasValidos;
+}
+
+function montarOperacoesContatosEmergencia(
   prisma: PrismaClient,
   changes: SyncContatosAlertasPayload,
+  agora: Date,
   idCliente?: string,
-): Prisma.PrismaPromise<unknown>[] {
+): {
+  operacoes: Prisma.PrismaPromise<unknown>[];
+  mapaCanalPorContato: Map<string, CanalComunicacao>;
+  setContatosRemovidos: Set<string>;
+} {
   const operacoes: Prisma.PrismaPromise<unknown>[] = [];
-  const agora = new Date();
   const mapaCanalPorContato = new Map<string, CanalComunicacao>();
 
-  // 1. Contatos de emergência criados no app
-  const contatosCriados = changes.emergency_contacts?.created ?? [];
-  for (const c of contatosCriados) {
-    const clienteIdResolvido = idCliente ?? c.cliente_id;
-    const canal = normalizarCanalComunicacao(c.canal_preferencial);
-    const status = normalizarStatusContato(c.status);
+  for (const contato of changes.emergency_contacts?.created ?? []) {
+    const clienteIdResolvido = idCliente ?? contato.cliente_id;
+    const canal = normalizarCanalComunicacao(contato.canal_preferencial);
+    const status = normalizarStatusContato(contato.status);
+    const parentesco = contato.parentesco as ParentescoContato;
 
-    mapaCanalPorContato.set(c.id, canal);
+    mapaCanalPorContato.set(contato.id, canal);
 
     operacoes.push(
       prisma.contato_de_emergencia.upsert({
-        where: { id_contato_emergencia: c.id },
+        where: { id_contato_emergencia: contato.id },
         update: {
-          nome: c.nome,
-          telefone: c.telefone,
-          parentesco: c.parentesco as any,
+          nome: contato.nome,
+          telefone: contato.telefone,
+          parentesco,
           canal_preferencial: canal,
           status,
           deleted_at: null,
           updated_at: agora,
         },
         create: {
-          id_contato_emergencia: c.id,
+          id_contato_emergencia: contato.id,
           id_cliente: clienteIdResolvido,
-          nome: c.nome,
-          telefone: c.telefone,
-          parentesco: c.parentesco as any,
+          nome: contato.nome,
+          telefone: contato.telefone,
+          parentesco,
           canal_preferencial: canal,
           status,
         },
@@ -95,25 +289,24 @@ export function montarOperacoesSyncAlertas(
     );
   }
 
-  // Contatos de emergência atualizados no app
-  const contatosAtualizados = changes.emergency_contacts?.updated ?? [];
-  for (const c of contatosAtualizados) {
-    const canal = normalizarCanalComunicacao(c.canal_preferencial);
-    const status = normalizarStatusContato(c.status);
+  for (const contato of changes.emergency_contacts?.updated ?? []) {
+    const canal = normalizarCanalComunicacao(contato.canal_preferencial);
+    const status = normalizarStatusContato(contato.status);
+    const parentesco = contato.parentesco as ParentescoContato;
 
-    mapaCanalPorContato.set(c.id, canal);
+    mapaCanalPorContato.set(contato.id, canal);
 
     operacoes.push(
       prisma.contato_de_emergencia.updateMany({
         where: {
-          id_contato_emergencia: c.id,
+          id_contato_emergencia: contato.id,
           ...(idCliente ? { id_cliente: idCliente } : {}),
           deleted_at: null,
         },
         data: {
-          nome: c.nome,
-          telefone: c.telefone,
-          parentesco: c.parentesco as any,
+          nome: contato.nome,
+          telefone: contato.telefone,
+          parentesco,
           canal_preferencial: canal,
           status,
           updated_at: agora,
@@ -122,8 +315,7 @@ export function montarOperacoesSyncAlertas(
     );
   }
 
-  // Contatos removidos no app (soft delete)
-  const contatosRemovidos = changes.emergency_contacts?.deleted ?? [];
+  const contatosRemovidos = [...(changes.emergency_contacts?.deleted ?? [])];
   const setContatosRemovidos = new Set(contatosRemovidos);
 
   if (contatosRemovidos.length > 0) {
@@ -139,52 +331,95 @@ export function montarOperacoesSyncAlertas(
     );
   }
 
-  // 2. Alertas gerados em medições críticas (deve rodar após eventoMedicao.createMany)
-  const alertasCriados = changes.alerts?.created ?? [];
-  if (alertasCriados.length > 0) {
+  return { operacoes, mapaCanalPorContato, setContatosRemovidos };
+}
+
+export async function montarOperacoesSyncAlertas(
+  prisma: PrismaClient,
+  changes: SyncContatosAlertasPayload,
+  idCliente?: string,
+  opcoes: OpcoesSyncAlertas = {},
+): Promise<Prisma.PrismaPromise<unknown>[]> {
+  const agora = new Date();
+  const estrategiaOrfaos = opcoes.estrategiaOrfaos ?? 'descartar';
+
+  const { operacoes, mapaCanalPorContato, setContatosRemovidos } =
+    montarOperacoesContatosEmergencia(prisma, changes, agora, idCliente);
+
+  const alertasBrutos = changes.alerts?.created ?? [];
+  let alertasValidos: SyncAlertaCriadoPayload[] = [];
+
+  if (alertasBrutos.length > 0) {
+    const idsEventosCriadosNoLote = extrairIdsEventosCriadosNoLote(
+      changes,
+      opcoes.idsEventosCriadosNoLote,
+    );
+    const idsEventosValidos = await resolverIdsEventosMedicaoValidos(
+      prisma,
+      alertasBrutos,
+      idsEventosCriadosNoLote,
+      idCliente,
+    );
+
+    alertasValidos = filtrarAlertasComEventoValido(
+      alertasBrutos,
+      idsEventosValidos,
+      estrategiaOrfaos,
+    );
+  }
+
+  if (alertasValidos.length > 0) {
     operacoes.push(
       prisma.alerta_medicao.createMany({
-        data: alertasCriados.map((a) => ({
-          id_alerta: a.id,
-          id_evento_medicao: a.evento_medicao_id,
-          texto_da_notificacao: a.texto_notificacao,
-          data_e_hora_geracao: new Date(a.data_hora_geracao),
+        data: alertasValidos.map((alerta) => ({
+          id_alerta: alerta.id,
+          id_evento_medicao: alerta.evento_medicao_id,
+          texto_da_notificacao: alerta.texto_notificacao,
+          data_e_hora_geracao: new Date(alerta.data_hora_geracao),
         })),
         skipDuplicates: true,
       }),
     );
   }
 
-  // 3. Disparos individuais enviados explicitamente pelo app (entram como 'PENDENTE' para o Worker)
-  const enviosCriados = (changes.alert_dispatches?.created ?? []).filter(
-    (e) => !setContatosRemovidos.has(e.contato_emergencia_id),
+  const enviosBrutos = (changes.alert_dispatches?.created ?? []).filter(
+    (envio) => !setContatosRemovidos.has(envio.contato_emergencia_id),
   );
 
-  if (enviosCriados.length > 0) {
-    operacoes.push(
-      prisma.envio_alerta.createMany({
-        data: enviosCriados.map((e) => {
-          const canalResolvido = e.canal_comunicacao
-            ? normalizarCanalComunicacao(e.canal_comunicacao)
-            : (mapaCanalPorContato.get(e.contato_emergencia_id) ?? 'WHATSAPP');
-
-          return {
-            id_envio: e.id,
-            id_alerta: e.alerta_id,
-            id_contato_emergencia: e.contato_emergencia_id,
-            canal_de_comunicacao: canalResolvido,
-            status_de_envio: 'PENDENTE',
-          };
-        }),
-        skipDuplicates: true,
-      }),
+  if (enviosBrutos.length > 0) {
+    const idsAlertasValidos = await resolverIdsAlertasValidos(
+      prisma,
+      enviosBrutos,
+      alertasValidos,
     );
+    const enviosValidos = enviosBrutos.filter((envio) =>
+      idsAlertasValidos.has(String(envio.alerta_id).trim()),
+    );
+
+    if (enviosValidos.length > 0) {
+      operacoes.push(
+        prisma.envio_alerta.createMany({
+          data: enviosValidos.map((envio) => {
+            const canalResolvido = envio.canal_comunicacao
+              ? normalizarCanalComunicacao(envio.canal_comunicacao)
+              : (mapaCanalPorContato.get(envio.contato_emergencia_id) ?? 'WHATSAPP');
+
+            return {
+              id_envio: envio.id,
+              id_alerta: envio.alerta_id,
+              id_contato_emergencia: envio.contato_emergencia_id,
+              canal_de_comunicacao: canalResolvido,
+              status_de_envio: 'PENDENTE',
+            };
+          }),
+          skipDuplicates: true,
+        }),
+      );
+    }
   }
 
-  // 4. Garantia de fila: para todo alerta sincronizado, cria disparos pendentes para contatos ativos
-  // do cliente que ainda não tenham sido enfileirados (respeitando canal_preferencial: SMS ou WHATSAPP)
-  if (alertasCriados.length > 0 && idCliente) {
-    const idsAlertas = alertasCriados.map((a) => a.id);
+  if (alertasValidos.length > 0 && idCliente) {
+    const idsAlertas = alertasValidos.map((alerta) => alerta.id);
 
     operacoes.push(
       prisma.$executeRaw`
