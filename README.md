@@ -49,8 +49,8 @@ docker --version
 Clone o repositório e entre na pasta criada:
 
 ```bash
-git clone https://github.com/Thomas5109/Conecta_Projeto.git
-cd Conecta_Projeto
+git clone https://github.com/Thomas5109/Alerta_Saude.git
+cd Alerta_Saude
 ```
 
 Instale as dependências de todos os workspaces usando o lockfile:
@@ -439,7 +439,7 @@ Os arquivos em `docs/guild/` são referências complementares. Para executar loc
 O repositório está organizado como um monorepo npm dividido em dois workspaces principais (`apps/api` e `apps/mobile`), acompanhados pelos scripts de inicialização do banco de dados, catálogos locais e guias técnicos:
 
 ```text
-Conecta_Projeto/
+Alerta_Saude/
 ├── apps/
 │   ├── api/                                      # Backend REST e workers assíncronos (Fastify + Prisma 7 + PostgreSQL)
 │   │   ├── prisma/
@@ -857,7 +857,7 @@ ela foi divida em tres partes
 
 ## Critérios de Aceite do MVP
 
-Para que a solução **Alerta Saúde (`Conecta_Projeto`)** seja considerada apta como Produto Mínimo Viável (MVP), todos os itens abaixo devem estar implementados, testados e validados sem falhas bloqueantes:
+Para que a solução **Alerta Saúde (`Alerta_Saude`)** seja considerada apta como Produto Mínimo Viável (MVP), todos os itens abaixo devem estar implementados, testados e validados sem falhas bloqueantes:
 
 ### 1. Escopo Funcional
 
