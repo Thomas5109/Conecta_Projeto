@@ -199,9 +199,9 @@ function filtrarAlertasComEventoValido(
 
   console.warn(
     '[SYNC-ALERTS] Descartando alertas órfãos cujo evento_medicao_id não existe:',
-    alertasOrfaos.map((a) => ({
-      id_alerta: a.id,
-      evento_medicao_id: a.evento_medicao_id,
+    alertasOrfaos.map((alerta) => ({
+      id_alerta: alerta.id,
+      evento_medicao_id: alerta.evento_medicao_id,
     })),
   );
 

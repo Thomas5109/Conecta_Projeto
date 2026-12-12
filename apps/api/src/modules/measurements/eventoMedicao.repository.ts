@@ -5,14 +5,34 @@ import {
   type SyncContatosAlertasPayload,
 } from '../alerts/alertSync.repository.js';
 
+export type EventoMedicaoPushInput = Prisma.EventoMedicaoUncheckedCreateInput & {
+  readonly id?: string;
+};
+
 export type WatermelonPushChanges<T> = {
-  created: T[];
-  updated: T[];
-  deleted: string[];
+  readonly created: readonly T[];
+  readonly updated: readonly T[];
+  readonly deleted: readonly string[];
 };
 
 export interface FullSyncPushPayload extends SyncContatosAlertasPayload {
-  evento_medicao?: WatermelonPushChanges<Prisma.EventoMedicaoUncheckedCreateInput>;
+  readonly evento_medicao?: WatermelonPushChanges<EventoMedicaoPushInput>;
+}
+
+function extrairIdEvento(record: EventoMedicaoPushInput): string {
+  return String(record.id_evento_medicao ?? record.id ?? '').trim();
+}
+
+function extrairMudancasMedicoes(
+  changes: WatermelonPushChanges<EventoMedicaoPushInput> | FullSyncPushPayload,
+): WatermelonPushChanges<EventoMedicaoPushInput> {
+  if ('evento_medicao' in changes && changes.evento_medicao) {
+    return changes.evento_medicao;
+  }
+  if ('created' in changes) {
+    return changes;
+  }
+  return { created: [], updated: [], deleted: [] };
 }
 
 function aplicarClienteNoPayloadAlertas(
@@ -39,8 +59,39 @@ function aplicarClienteNoPayloadAlertas(
   };
 }
 
+function montarPayloadAlertasComIsolamento(
+  changes: WatermelonPushChanges<EventoMedicaoPushInput> | FullSyncPushPayload,
+  medicoesChanges: WatermelonPushChanges<EventoMedicaoPushInput>,
+  idCliente: string,
+  extraPayload?: SyncContatosAlertasPayload,
+): SyncContatosAlertasPayload {
+  const payloadBase: SyncContatosAlertasPayload =
+    'evento_medicao' in changes ||
+    'emergency_contacts' in changes ||
+    'alerts' in changes ||
+    'alert_dispatches' in changes
+      ? (changes as SyncContatosAlertasPayload)
+      : {};
+
+  const payloadCombinado: SyncContatosAlertasPayload = {
+    ...payloadBase,
+    ...(extraPayload ?? {}),
+    evento_medicao: {
+      created: medicoesChanges.created.map((record) => ({
+        id_evento_medicao: extrairIdEvento(record),
+      })),
+      deleted: medicoesChanges.deleted,
+    },
+  };
+
+  return aplicarClienteNoPayloadAlertas(payloadCombinado, idCliente);
+}
+
 export class EventoMedicaoRepository {
-  async getMeasurementsSince(lastPulledAt: Date, idCliente: string): Promise<EventoMedicao[]> {
+  async getMeasurementsSince(
+    lastPulledAt: Date,
+    idCliente: string,
+  ): Promise<EventoMedicao[]> {
     return prisma.eventoMedicao.findMany({
       where: {
         id_cliente: idCliente,
@@ -66,76 +117,74 @@ export class EventoMedicaoRepository {
   }
 
   async processPushChanges(
-    changes:
-      | WatermelonPushChanges<Prisma.EventoMedicaoUncheckedCreateInput>
-      | FullSyncPushPayload,
+    changes: WatermelonPushChanges<EventoMedicaoPushInput> | FullSyncPushPayload,
     idCliente: string,
     extraPayload?: SyncContatosAlertasPayload,
   ): Promise<void> {
-    const medicoesChanges: WatermelonPushChanges<Prisma.EventoMedicaoUncheckedCreateInput> =
-      'evento_medicao' in changes && changes.evento_medicao
-        ? changes.evento_medicao
-        : 'created' in changes
-          ? changes
-          : { created: [], updated: [], deleted: [] };
-
-    const alertasPayloadBruto: SyncContatosAlertasPayload = {
-      ...('evento_medicao' in changes ||
-      'emergency_contacts' in changes ||
-      'alerts' in changes ||
-      'alert_dispatches' in changes
-        ? (changes as SyncContatosAlertasPayload)
-        : {}),
-      ...(extraPayload ?? {}),
-    };
-
-    const alertasPayload = aplicarClienteNoPayloadAlertas(alertasPayloadBruto, idCliente);
+    const medicoesChanges = extrairMudancasMedicoes(changes);
+    const alertasPayload = montarPayloadAlertasComIsolamento(
+      changes,
+      medicoesChanges,
+      idCliente,
+      extraPayload,
+    );
 
     const { created, updated, deleted } = medicoesChanges;
     const operacoes: Prisma.PrismaPromise<unknown>[] = [];
+    const idsEventosCriadosNoLote: string[] = [];
 
     if (created.length > 0) {
-      const recordsToCreate = created.map((record) => ({
-        id_evento_medicao: record.id_evento_medicao ?? (record as { id?: string }).id,
-        id_cliente: idCliente,
-        id_tipo_medicao: record.id_tipo_medicao,
-        data_hora_do_evento: new Date(record.data_hora_do_evento),
-        fhir_observation_payload: record.fhir_observation_payload,
-      }));
+      const recordsToCreate = created
+        .map((record) => {
+          const idEvento = extrairIdEvento(record);
+          if (!idEvento) return null;
 
-      operacoes.push(
-        prisma.eventoMedicao.createMany({
-          data: recordsToCreate,
-          skipDuplicates: true,
-        }),
-      );
-    }
+          idsEventosCriadosNoLote.push(idEvento);
 
-    if (updated.length > 0) {
-      for (const record of updated) {
-        const idEvento = record.id_evento_medicao ?? (record as { id?: string }).id;
+          return {
+            id_evento_medicao: idEvento,
+            id_cliente: idCliente,
+            id_tipo_medicao: record.id_tipo_medicao,
+            data_hora_do_evento: new Date(record.data_hora_do_evento),
+            fhir_observation_payload: record.fhir_observation_payload,
+          };
+        })
+        .filter((record): record is NonNullable<typeof record> => record !== null);
 
+      if (recordsToCreate.length > 0) {
         operacoes.push(
-          prisma.eventoMedicao.updateMany({
-            where: {
-              id_evento_medicao: idEvento,
-              id_cliente: idCliente,
-            },
-            data: {
-              id_tipo_medicao: record.id_tipo_medicao,
-              data_hora_do_evento: new Date(record.data_hora_do_evento),
-              fhir_observation_payload: record.fhir_observation_payload,
-            },
+          prisma.eventoMedicao.createMany({
+            data: recordsToCreate,
+            skipDuplicates: true,
           }),
         );
       }
+    }
+
+    for (const record of updated) {
+      const idEvento = extrairIdEvento(record);
+      if (!idEvento) continue;
+
+      operacoes.push(
+        prisma.eventoMedicao.updateMany({
+          where: {
+            id_evento_medicao: idEvento,
+            id_cliente: idCliente,
+          },
+          data: {
+            id_tipo_medicao: record.id_tipo_medicao,
+            data_hora_do_evento: new Date(record.data_hora_do_evento),
+            fhir_observation_payload: record.fhir_observation_payload,
+          },
+        }),
+      );
     }
 
     if (deleted.length > 0) {
       operacoes.push(
         prisma.eventoMedicao.updateMany({
           where: {
-            id_evento_medicao: { in: deleted },
+            id_evento_medicao: { in: [...deleted] },
             id_cliente: idCliente,
           },
           data: {
@@ -145,8 +194,16 @@ export class EventoMedicaoRepository {
       );
     }
 
-    // Chamada corrigida com isolamento de cliente para contatos e alertas
-    const operacoesAlertas = montarOperacoesSyncAlertas(prisma, alertasPayload, idCliente);
+    const operacoesAlertas = await montarOperacoesSyncAlertas(
+      prisma,
+      alertasPayload,
+      idCliente,
+      {
+        idsEventosCriadosNoLote,
+        estrategiaOrfaos: 'descartar',
+      },
+    );
+
     operacoes.push(...operacoesAlertas);
 
     if (operacoes.length > 0) {
