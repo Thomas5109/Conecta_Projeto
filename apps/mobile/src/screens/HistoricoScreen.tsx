@@ -5,7 +5,6 @@ import MainScreenLayout from '../components/MainScreenLayout';
 import CampoGlicose from '../components/CampoGlicose';
 import ContextoRefeicaoSelector from '../components/ContextoRefeicaoSelector';
 import PressureReadingFields from '../components/PressureReadingFields';
-import SyncStatus from '../components/SyncStatus';
 import AlertaRiscoModal from '../components/AlertaRiscoModal';
 import { atualizarMedicao, excluirMedicao, observarTodasMedicoes } from '../database/helpers/measurementRepository';
 import { lerPerfilReferenciaGlicose } from '../services/storage/localData';
@@ -15,6 +14,11 @@ import { colors } from '../theme/colors';
 import type { MedicaoLocal } from '../types/localData.types';
 import type { ContextoGlicose, PerfilReferenciaGlicose } from '../types/glicose.types';
 import { classificarGlicose } from '../utils/glicoseReference';
+
+const PRESSAO_SISTOLICA_RISCO_MIN = 180;
+const PRESSAO_DIASTOLICA_RISCO_MIN = 120;
+const LIMITE_PRESSAO_ABREVIADA = 30;
+const FATOR_CONVERSAO_PRESSAO_ABREVIADA = 10;
 
 interface RascunhoEdicao {
     valor: string;
@@ -35,6 +39,34 @@ function rotuloContexto(contexto: ContextoGlicose): string {
     if (contexto === 'JEJUM' || contexto === 'ANTES_REFEICAO') return 'Antes de comer';
     if (contexto === 'UMA_HORA_APOS_REFEICAO' || contexto === 'DUAS_HORAS_APOS_REFEICAO') return 'Após comer';
     return contexto === 'ANTES_DORMIR' ? 'Ao deitar' : 'Outro momento';
+}
+
+function extrairTrechosNumericos(valorFormatado: string): string[] {
+    return valorFormatado.match(/\d+(?:[.,]\d+)?/g) ?? [];
+}
+
+function isPressaoAnomala(medicao: MedicaoLocal): boolean {
+    if (medicao.tipo !== 'Pressão') return false;
+
+    const [sistolicaTexto, diastolicaTexto] = extrairTrechosNumericos(medicao.valor);
+    if (!sistolicaTexto || !diastolicaTexto) return false;
+
+    const sistolica = Number(sistolicaTexto.replace(',', '.'));
+    const diastolica = Number(diastolicaTexto.replace(',', '.'));
+    if (!Number.isFinite(sistolica) || !Number.isFinite(diastolica)) return false;
+
+    return (
+        sistolica >= PRESSAO_SISTOLICA_RISCO_MIN ||
+        diastolica >= PRESSAO_DIASTOLICA_RISCO_MIN
+    );
+}
+
+function isMedicaoAnomala(medicao: MedicaoLocal): boolean {
+    if (medicao.tipo === 'Glicose') {
+        return medicao.classificacao?.status === 'ACIMA_DA_META';
+    }
+
+    return isPressaoAnomala(medicao);
 }
 
 export default function HistoricoScreen() {
@@ -72,7 +104,7 @@ export default function HistoricoScreen() {
         setErro('');
         setEdicao(medicao);
         const perfil = medicao.tipo === 'Glicose' ? await lerPerfilReferenciaGlicose() : null;
-        const valores = medicao.valor.match(/\d+(?:[.,]\d+)?/g) ?? [];
+        const valores = extrairTrechosNumericos(medicao.valor);
         const contexto = medicao.contexto === 'UMA_HORA_APOS_REFEICAO' || medicao.contexto === 'DUAS_HORAS_APOS_REFEICAO'
             ? 'UMA_HORA_APOS_REFEICAO'
             : 'JEJUM';
@@ -122,10 +154,10 @@ export default function HistoricoScreen() {
                     setErro('Informe os valores sistólico e diastólico.');
                     return;
                 }
-                if (sistolica < 30) sistolica *= 10;
-                if (diastolica < 30) diastolica *= 10;
+                if (sistolica < LIMITE_PRESSAO_ABREVIADA) sistolica *= FATOR_CONVERSAO_PRESSAO_ABREVIADA;
+                if (diastolica < LIMITE_PRESSAO_ABREVIADA) diastolica *= FATOR_CONVERSAO_PRESSAO_ABREVIADA;
 
-                isCritico = sistolica >= 180 || diastolica >= 120;
+                isCritico = sistolica >= PRESSAO_SISTOLICA_RISCO_MIN || diastolica >= PRESSAO_DIASTOLICA_RISCO_MIN;
                 tituloMedicao = 'Pressão arterial em nível crítico';
                 valorMedicao = `${sistolica}/${diastolica} mmHg`;
                 motivoRisco = 'Pressão muito elevada';
@@ -189,23 +221,20 @@ export default function HistoricoScreen() {
                 <Text style={styles.textoVazio}>Nenhuma medição registrada ainda.</Text>
             ) : medicoes.map((medicao) => {
                 const partesValor = medicao.valor.match(/^(.*?)\s*(mg\/dL|mmHg)$/);
-                const acimaMeta = medicao.classificacao?.status === 'ACIMA_DA_META';
+                const medicaoAnomala = isMedicaoAnomala(medicao);
                 return (
-                    <View key={medicao.id} style={[styles.cartao, acimaMeta && styles.cartaoAlertaMeta]}>
+                    <View key={medicao.id} style={[styles.cartao, medicaoAnomala && styles.cartaoAlertaMeta]}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                            <Text style={[styles.tituloCartao, { fontSize: 18 }, acimaMeta && styles.tituloMetaAlta]}>
+                            <Text style={[styles.tituloCartao, { fontSize: 18 }, medicaoAnomala && styles.tituloMetaAlta]}>
                                 {medicao.tipo === 'Glicose' ? 'Glicose' : 'Pressão arterial'}
                             </Text>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                                <Text style={[styles.texto, { marginTop: 0, fontSize: 13 }]}>{medicao.data}</Text>
-                                <SyncStatus pendente={medicao.statusSincronizacao !== 'ENVIADO'} />
-                            </View>
+                            <Text style={[styles.texto, { marginTop: 0, fontSize: 13 }]}>{medicao.data}</Text>
                         </View>
                         <Text style={styles.valorMedicao}>
                             {partesValor?.[1] ?? medicao.valor}
                             {partesValor?.[2] && <Text style={styles.unidadeMedicao}> {partesValor[2]}</Text>}
                         </Text>
-                        {acimaMeta && <View style={styles.badgeRisco}><Text style={styles.textoBadgeRisco}>Alerta de risco</Text></View>}
+                        {medicaoAnomala && <View style={styles.badgeRisco}><Text style={styles.textoBadgeRisco}>Alerta de risco</Text></View>}
                         {medicao.contexto && <Text style={styles.texto}>{rotuloContexto(medicao.contexto)}</Text>}
                         <View style={[styles.linha, { marginTop: 12 }]}>
                             <Pressable style={[styles.botaoAcao, { flex: 1 }]} onPress={() => void abrirEdicao(medicao)} accessibilityRole="button">
