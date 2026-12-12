@@ -1,6 +1,6 @@
-# Conecta_Projeto
+# Alerta Saúde
 
-Aplicativo de acompanhamento de saúde com app mobile e web em React Native/Expo, API em Fastify e PostgreSQL. O app mantém os registros localmente para funcionar offline e sincroniza com a API quando há conexão.
+o Alerta Saúde é um aplicativo de acompanhamento de saúde com app mobile e web em React Native/Expo, API em Fastify e PostgreSQL. O app mantém os registros localmente para funcionar offline e sincroniza com a API quando há conexão.
 
 Versões principais declaradas no projeto: Expo `~58.0.26`, React Native `0.88.1`, Fastify `^5.12.7`, Prisma `^7.10.1` e PostgreSQL 18.
 
